@@ -8,17 +8,22 @@
 #include <intrin.h>
 #include <thread>
 
+#ifdef LARP_VISE
+#define LR_IMPORT
+#else
+#define LR_IMPORT __declspec(dllimport)
+#endif
 extern "C" {
-__declspec(dllimport) void scriptRegister(HMODULE, void (*)());
-__declspec(dllimport) void scriptWait(DWORD);
-__declspec(dllimport) uint32_t getGameVersion();
-__declspec(dllimport) void* getGameBase();
-__declspec(dllimport) BOOL nativeExists(uint64_t);
-__declspec(dllimport) void nativeInit(uint64_t);
-__declspec(dllimport) void nativePush64(uint64_t);
-__declspec(dllimport) uint64_t* nativeCall();
-__declspec(dllimport) void logLine(const char*);
-__declspec(dllimport) void showNotification(const char*);
+LR_IMPORT void scriptRegister(HMODULE, void (*)());
+LR_IMPORT void scriptWait(DWORD);
+LR_IMPORT uint32_t getGameVersion();
+LR_IMPORT void* getGameBase();
+LR_IMPORT BOOL nativeExists(uint64_t);
+LR_IMPORT void nativeInit(uint64_t);
+LR_IMPORT void nativePush64(uint64_t);
+LR_IMPORT uint64_t* nativeCall();
+LR_IMPORT void logLine(const char*);
+LR_IMPORT void showNotification(const char*);
 }
 
 #include "DesktopBridge.h"

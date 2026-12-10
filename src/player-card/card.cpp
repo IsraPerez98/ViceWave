@@ -396,7 +396,11 @@ void tick(double dt, double& timer) {
 }
 
 void cardScript() {
+#ifdef LARP_VISE
+    g_getPad = (GetPadFn)&getPadState;
+#else
     if (HMODULE vh = GetModuleHandleW(L"ViceHook.dll")) g_getPad = (GetPadFn)GetProcAddress(vh, "getPadState");
+#endif
     readSettings();
     media::setIni(g_ini);
     media::setSource(media::ANY);  // the station plays whichever app is on the silent output
