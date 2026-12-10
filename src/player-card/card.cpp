@@ -18,7 +18,8 @@ namespace {
 
 // ---- settings ([Card] in SpotifyRadio.ini) ----------------------------------------------------------------------------
 struct Settings {
-    int show = 1;          // 0 off, 1 a few seconds after a change, 2 always while the station plays
+    int show = 1;          // 0 off, 1 a few seconds after a change, 2 always while the station plays,
+                           // 3 always in a car, 4 always (on foot too)
     int position = 0;      // 0 top right, 1 top left, 2 top centre, 3 bottom right, 4 bottom left, 5 bottom centre
     int moveRight = 0;     // percent of the window
     int moveDown = 0;
@@ -37,7 +38,7 @@ void readSettings() {
         const int v = static_cast<int>(GetPrivateProfileIntW(L"Card", key, def, g_ini));
         return v < lo ? lo : (v > hi ? hi : v);
     };
-    g_set.show = get(L"Show", 1, 0, 2);
+    g_set.show = get(L"Show", 1, 0, 4);
     g_set.position = get(L"Position", 0, 0, 5);
     g_set.moveRight = get(L"MoveRight", 0, -50, 50);
     g_set.moveDown = get(L"MoveDown", 0, -50, 50);
@@ -224,9 +225,9 @@ void drawCard() {
     // Shown for a few seconds after any change in a car (play, pause, skip, volume, a new song), whatever the radio
     // plays; with Show=2 it also stays while Spotify Radio plays.
     const bool flash = g_clock < g_showUntil;
-    const bool stays = g_set.show == 2 && g_onStation;
+    const bool stays = (g_set.show == 2 && g_onStation) || (g_set.show == 3 && g_inCar) || g_set.show == 4;
     if (!preview) {
-        if (g_set.show == 0 || !g_inCar) return;
+        if (g_set.show == 0 || (!g_inCar && g_set.show != 4)) return;
         if (!flash && !stays) return;
     }
     g_alpha = 1.0f;
