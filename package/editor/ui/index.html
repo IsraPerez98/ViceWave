@@ -60,6 +60,7 @@ h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
 .help:hover { color: var(--fg); }
 .saved { margin-left: 8px; font-size: 11px; color: var(--ok); opacity: 0; transition: opacity .2s; }
 .saved.show { opacity: 1; }
+.saved.warn { color: var(--warn); }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 16px; border: 0; border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer; background: rgb(255 255 255 / .06); box-shadow: inset 0 0 0 1px var(--line); transition: background-color .15s, transform .15s, opacity .15s; }
 .btn:hover { background: rgb(255 255 255 / .1); } .btn:active { transform: scale(.97); }
@@ -306,6 +307,15 @@ function radioPanel(b) {
   new ResizeObserver(place).observe(stage);
   const syncXY = () => { const [x, y] = spot(); for (const [k, v] of [["X", x], ["Y", y], ["Size", num("Size", 100)]]) if (xyIn[k] && document.activeElement !== xyIn[k]) xyIn[k].value = fmt(v); };
   const savedFlag = el("span", { className: "saved", textContent: "Saved" });
+  // Position, size and opacity are edited freely and written to the file only when Save is pressed.
+  const posKeys = ["X", "Y", "Position", "MoveRight", "MoveDown", "Size", "Opacity"];
+  let snap = Object.fromEntries(posKeys.map(k => [k, ini.Card[k]]));
+  const saveBtn = tip(el("button", { className: "btn pri sm", textContent: "Save position", disabled: true }), "Writes the card's X, Y, Size and Opacity to the settings file. The game picks it up within a second.");
+  const revertBtn = tip(el("button", { className: "btn sm", textContent: "Revert", disabled: true }), "Go back to what is saved.");
+  const dirty = () => posKeys.some(k => (ini.Card[k] ?? "") !== (snap[k] ?? ""));
+  const markDirty = () => { const d = dirty(); saveBtn.disabled = revertBtn.disabled = !d; savedFlag.textContent = d ? "Not saved" : "Saved"; savedFlag.classList.toggle("warn", d); savedFlag.classList.toggle("show", d); };
+  saveBtn.onclick = () => { for (const k of posKeys) if (ini.Card[k] !== undefined) save(root, "Card", k, ini.Card[k], savedFlag); snap = Object.fromEntries(posKeys.map(k => [k, ini.Card[k]])); saveBtn.disabled = revertBtn.disabled = true; savedFlag.textContent = "Saved"; savedFlag.classList.remove("warn"); };
+  revertBtn.onclick = () => { for (const k of posKeys) { if (snap[k] === undefined) delete ini.Card[k]; else ini.Card[k] = snap[k]; } opIn.value = iv("Card", "Opacity", 100); place(); syncXY(); markDirty(); };
   const setSpot = (x, y) => {
     const { W, H, cw, ch, m } = dims();
     x = Math.max(0, Math.min(100 - cw / W * 100, x)); y = Math.max(0, Math.min(100 - ch / H * 100, y));
@@ -315,7 +325,7 @@ function radioPanel(b) {
     const mr = Math.max(-50, Math.min(50, Math.round(x - m / W * 100))), md = Math.max(-50, Math.min(50, Math.round(y - m / H * 100)));
     ini.Card.Position = "1"; ini.Card.MoveRight = String(mr); ini.Card.MoveDown = String(md);
     place(); syncXY();
-    for (const [k, v] of [["X", x], ["Y", y], ["Position", 1], ["MoveRight", mr], ["MoveDown", md]]) save(root, "Card", k, v, savedFlag);
+    markDirty();
   };
   let drag = null;
   card.onpointerdown = e => { card.setPointerCapture(e.pointerId); const r = stage.getBoundingClientRect(); drag = { dx: e.clientX - r.left - card.offsetLeft, dy: e.clientY - r.top - card.offsetTop }; };
@@ -332,13 +342,13 @@ function radioPanel(b) {
   };
   const fx = field("X", "X", 0, 100, 0.1, "Distance of the card's left edge from the left of the screen, in percent.", v => { const [, y] = spot(); setSpot(v, y); });
   const fy = field("Y", "Y", 0, 100, 0.1, "Distance of the card's top edge from the top of the screen, in percent.", v => { const [x] = spot(); setSpot(x, v); });
-  const fs = field("Size", "Size", 50, 200, 1, "Size in percent.", v => { ini.Card.Size = String(Math.round(v)); place(); save(root, "Card", "Size", Math.round(v), savedFlag); const [x, y] = spot(); setSpot(x, y); });
+  const fs = field("Size", "Size", 50, 200, 1, "Size in percent.", v => { const [x, y] = spot(); ini.Card.Size = String(Math.round(v)); place(); setSpot(x, y); });
   const opIn = el("input", { type: "number", className: "num", min: 20, max: 100, step: 1, value: iv("Card", "Opacity", 100) });
-  opIn.oninput = () => { const v = parseFloat(opIn.value); if (!isFinite(v)) return; const c = Math.max(20, Math.min(100, Math.round(v))); ini.Card.Opacity = String(c); place(); save(root, "Card", "Opacity", c, savedFlag); };
+  opIn.oninput = () => { const v = parseFloat(opIn.value); if (!isFinite(v)) return; const c = Math.max(20, Math.min(100, Math.round(v))); ini.Card.Opacity = String(c); place(); markDirty(); };
   const fo = el("div", { className: "fld", style: "margin:0" }, el("div", { className: "lab" }, el("span", {}, "Opacity", help("How see-through the card is, 20 to 100."))), opIn);
   const sel = el("select"); for (const [v, tx] of [[0, "Never"], [1, "A few seconds after a change"], [2, "While the station plays"], [3, "Always in a car"], [4, "Always"]]) sel.append(el("option", { value: v, textContent: tx, selected: String(iv("Card", "Show", 1)) === String(v) }));
   sel.onchange = () => save(root, "Card", "Show", sel.value, savedFlag);
-  const c1 = el("div", { className: "card-s" }, el("div", { className: "row" }, el("div", { className: "t1 grow", textContent: "Player card" }), savedFlag), el("div", { style: "margin-top:12px" }, stage),
+  const c1 = el("div", { className: "card-s" }, el("div", { className: "row" }, el("div", { className: "t1 grow", textContent: "Player card" }), savedFlag, revertBtn, saveBtn), el("div", { style: "margin-top:12px" }, stage),
     el("div", { style: "display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px" }, fx, fy, fs, fo),
     el("div", { className: "fld" }, lab("When it shows", "A change is play, pause, skip, volume or a new song."), sel),
     toggle(root, "Card", "Buttons", "Controller shortcuts", 1, "Hold the right stick in, then d-pad up plays or pauses, right skips, left goes back, down changes volume."),
