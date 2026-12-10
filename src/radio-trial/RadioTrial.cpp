@@ -334,6 +334,11 @@ constexpr size_t receiverPowerOffset = 0x200;
 constexpr size_t receiverAnchorOffset = 0x3e8;
 constexpr size_t anchorEntityOffset = 0x38;
 constexpr size_t entityPositionOffset = 0x90;
+// A world radio's volume setting is a float at (receiver+0xe8)+0x138, read with a diagnostic build on retail 1.0.2.1: 0.0 on a radio
+// never touched, 0.25 once set to Low, 0.75 for Medium and 1.0 for High.
+constexpr size_t receiverStateOffset = 0xe8;
+constexpr size_t stateVolumeOffset = 0x138;
+constexpr float volumeSpanDb = 12.0f;   // shortcut: Low plays this many dB under High; the game's own curve is unmeasured
 constexpr size_t managerHeadphoneSlot = 0xfa8;   // radio manager -> object whose +0x18 is the headphone receiver
 constexpr size_t headphoneSlotReceiver = 0x18;
 constexpr size_t maxWorldRadios = 4;
@@ -344,6 +349,7 @@ struct TunedReceivers {
     size_t worlds = 0;                    // world radios holding Spotify Radio, playing, with a readable position
     size_t unplaced = 0;                  // world radios holding Spotify Radio whose position could not be read
     std::array<spotify_radio::Position, maxWorldRadios> position{};
+    std::array<float, maxWorldRadios> volume{};   // each world radio's volume level 0..1, or -1 when it cannot be read
     bool headphoneKnown = false;          // for the log: what the headphone receiver says about any station
     uint32_t headphoneKey = 0;
     uint32_t headphonePower = 0;
@@ -373,6 +379,21 @@ bool receiverPosition(uintptr_t receiver, spotify_radio::Position& place) {
         return false;
     place = {xyz[0], xyz[1], xyz[2]};
     return true;
+}
+
+// The volume setting of a world radio: 0 is Low, 1 is High. -1 when the state block or the value cannot be read.
+float worldVolumeLevel(uintptr_t receiver) {
+    uintptr_t state = 0;
+    float level = -1.0f;
+    if (!read(receiver + receiverStateOffset, state) || !state || !read(state + stateVolumeOffset, level) || !(level >= 0.0f && level <= 1.0f))
+        return -1.0f;
+    return level;
+}
+
+// How much quieter than High a volume level plays: linear in dB from -volumeSpanDb at 0 to 0 dB at 1. Unknown plays at full.
+float volumeScale(float level) {
+    if (!(level >= 0.0f && level <= 1.0f)) return 1.0f;
+    return std::pow(10.0f, -volumeSpanDb * (1.0f - level) / 20.0f);
 }
 
 // Reads the receivers tuned to Spotify Radio. Everything read is checked: a slot past the live part of the array, a freed
@@ -416,7 +437,10 @@ TunedReceivers tunedReceivers(uintptr_t base) {
                 !read(receiver + receiverPowerOffset, power) || power != 1) continue;
             spotify_radio::Position place{};
             if (!receiverPosition(receiver, place)) ++result.unplaced;
-            else if (result.worlds < maxWorldRadios) result.position[result.worlds++] = place;
+            else if (result.worlds < maxWorldRadios) {
+                result.volume[result.worlds] = worldVolumeLevel(receiver);
+                result.position[result.worlds++] = place;
+            }
         }
     }
     return result;
@@ -491,7 +515,7 @@ void trial() {
     bool lastPowerSuppressed = false;
     int lastHeadphones = 0;   // 0 not tuned to Spotify Radio, 1 tuned but off, 2 on and playing
     bool lastWorldAudible = false;
-    int lastWorlds = -1, lastUnplaced = -1;
+    int lastWorlds = -1, lastUnplaced = -1, lastVolume = -2;
     uint64_t lastHeadphoneState = ~0ull;
     const bool canCheckVehiclePower = vehicleRadioPowerSupported(base);
     constexpr uint8_t engineBitSignature[]{
@@ -593,7 +617,7 @@ void trial() {
             lastHeadphones = headphoneMode;
         }
         bool worldAudible = false;
-        float nearestWorld = -1.0f;
+        float nearestWorld = -1.0f, nearestLevel = -1.0f;
         // In a car the car's own radio decides what is heard (the headphones keep their station when you get in).
         if (tuned.headphones && !seated) {
             gain = {1, 1};
@@ -610,10 +634,15 @@ void trial() {
                     const float metres = std::sqrt((place.x - player.x) * (place.x - player.x) +
                                                    (place.y - player.y) * (place.y - player.y) +
                                                    (place.z - player.z) * (place.z - player.z));
-                    if (nearestWorld < 0 || metres < nearestWorld) nearestWorld = metres;
+                    if (nearestWorld < 0 || metres < nearestWorld) {
+                        nearestWorld = metres;
+                        nearestLevel = tuned.volume[i];
+                    }
                     const auto heard = spotify_radio::spatialGain(place, player, camera.position.xyz(), camera.right.xyz(),
                                                                   false, true, radioRange);
-                    if (loudness(heard) > loudness(world)) world = heard;
+                    const float scale = volumeScale(tuned.volume[i]);
+                    const spotify_radio::StereoGain quieter{heard.left * scale, heard.right * scale};
+                    if (loudness(quieter) > loudness(world)) world = quieter;
                 }
                 if (loudness(world) > loudness(gain)) {
                     gain = world;
@@ -632,6 +661,17 @@ void trial() {
             lastWorlds = static_cast<int>(tuned.worlds);
             lastUnplaced = static_cast<int>(tuned.unplaced);
             lastWorldAudible = worldAudible;
+        }
+        if (nearestWorld >= 0) {
+            const int level = nearestLevel < 0 ? -1 : static_cast<int>(std::lround(nearestLevel * 100.0f));
+            if (level != lastVolume) {
+                char text[160]{};
+                if (level < 0) std::snprintf(text, sizeof(text), "[RadioSpatial] Nearest world radio volume level unreadable; full volume.");
+                else std::snprintf(text, sizeof(text), "[RadioSpatial] Nearest world radio volume level %.2f; Spotify plays x%.2f.",
+                                   nearestLevel, volumeScale(nearestLevel));
+                logLine(text);
+                lastVolume = level;
+            }
         }
         if (powerSuppressed && !lastPowerSuppressed) {
             logLine(seated ? "[RadioSpatial] Stock vehicle radio predicate blocked cabin playback."
