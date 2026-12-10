@@ -76,8 +76,13 @@ function setIniValue(text, section, key, value) {
     return lines.join(eol);
 }
 
+let buildsCache = {at: 0, list: []};
 async function knownBuild(root) {
-    const list = (await builds()).builds;
+    // Scanning for builds touches the disk; settings are saved many times a second while a value is dragged.
+    if (Date.now() - buildsCache.at > 15000 || !buildsCache.list.some(item => item.root.toLowerCase() === String(root).toLowerCase())) {
+        buildsCache = {at: Date.now(), list: (await builds()).builds};
+    }
+    const list = buildsCache.list;
     const build = list.find(item => item.root.toLowerCase() === String(root).toLowerCase());
     if (!build) throw new Error('Unknown build: ' + root);
     return build;
@@ -121,14 +126,18 @@ const routes = {
         if (!exists(file)) return {file, present: false};
         return {file, present: true, values: parseIni(fs.readFileSync(file, 'utf8'))};
     },
-    async 'POST /api/ini'({root, section, key, value}) {
+    // One request can carry several values; they are written in a single pass so the plugin sees one change.
+    async 'POST /api/ini'({root, section, key, value, values}) {
         const build = await knownBuild(root);
         const file = radioIni(build);
         assert(exists(file), 'Larp Radio is not installed in this build.');
-        assert(/^[A-Za-z0-9_]+$/.test(section) && /^[A-Za-z0-9_]+$/.test(key), 'Bad setting name.');
-        assert(!/[\r\n]/.test(String(value)), 'Bad value.');
-        const text = fs.readFileSync(file, 'utf8');
-        const next = setIniValue(text, section, key, String(value));
+        const list = Array.isArray(values) ? values : [{section, key, value}];
+        let text = fs.readFileSync(file, 'utf8'), next = text;
+        for (const item of list) {
+            assert(/^[A-Za-z0-9_]+$/.test(item.section) && /^[A-Za-z0-9_]+$/.test(item.key), 'Bad setting name.');
+            assert(!/[\r\n]/.test(String(item.value)), 'Bad value.');
+            next = setIniValue(next, item.section, item.key, String(item.value));
+        }
         if (next !== text) fs.writeFileSync(file, next);
         return {ok: true};
     },

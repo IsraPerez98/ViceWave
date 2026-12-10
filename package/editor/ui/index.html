@@ -222,13 +222,29 @@ function renderInstall(b, page) {
 }
 
 /* ---------- tune ---------- */
-const timers = {};
+// Saves are queued per build: values pile up for a moment, go out in one request, and only one request is in flight.
+// A fast burst (the + and - buttons, a drag) therefore costs one write, and the last value always wins.
+const queue = {};
 function save(root, section, key, value, flag) {
-  clearTimeout(timers[section + key]);
-  timers[section + key] = setTimeout(async () => {
-    try { await api("/api/ini", { root, section, key, value: String(value) }); ini[section] ??= {}; ini[section][key] = String(value); if (flag) { flag.classList.add("show"); setTimeout(() => flag.classList.remove("show"), 900); } }
-    catch (e) { alert(e.message); }
-  }, 120);
+  const q = queue[root] ??= { pending: new Map(), busy: false, timer: 0, flags: new Set() };
+  q.pending.set(section + "." + key, { section, key, value: String(value) });
+  if (flag) q.flags.add(flag);
+  clearTimeout(q.timer);
+  q.timer = setTimeout(() => flush(root), 60);
+}
+async function flush(root) {
+  const q = queue[root];
+  if (q.busy || !q.pending.size) return;
+  q.busy = true;
+  const values = [...q.pending.values()], flags = [...q.flags];
+  q.pending.clear(); q.flags.clear();
+  try {
+    await api("/api/ini", { root, values });
+    for (const v of values) { ini[v.section] ??= {}; ini[v.section][v.key] = v.value; }
+    for (const f of flags) { f.classList.add("show"); setTimeout(() => f.classList.remove("show"), 900); }
+  } catch (e) { alert(e.message); }
+  q.busy = false;
+  if (q.pending.size) flush(root);
 }
 const iv = (s, k, d) => (ini[s] && ini[s][k] !== undefined && ini[s][k] !== "" ? ini[s][k] : d);
 
