@@ -1,6 +1,8 @@
 // LARP native-loader prototype. New runtime entry; no archive or save writes.
 #include <windows.h>
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
@@ -314,6 +316,85 @@ bool spotifyReceiverOn(uintptr_t base, const vehicle_position::Entity& handle, b
     return sample.receiverAllowed;
 }
 
+// ---- On-foot listening: world radios --------------------------------------------------------------------
+// Offsets from read-only probe builds on retail 1.0.2.1 (the build `supported()` pins). The Spotify station object lists the
+// receivers tuned to it: station+0x268 -> holder, holder+0xe8 -> array of receiver pointers. The first qword of a receiver is
+// its class pointer. Car and world radio receivers are two classes with the layout spotifyReceiverOn reads
+// (station at +0x1c0 and again at +0x1d0, enabled byte at +0x3d7, power request at +0x200). A receiver's place in the world
+// is receiver+0x3e8 -> anchor, anchor+0x38 -> entity, three floats at entity+0x90 (the same chain gives a car's position).
+constexpr uintptr_t worldReceiverClass = 0x61d96f0;
+constexpr size_t stationReceiversOffset = 0x268;
+constexpr size_t receiverArrayOffset = 0xe8;
+constexpr size_t receiverArraySlots = 16;
+constexpr size_t receiverStationOffset = 0x1c0;
+constexpr size_t receiverStationCopyOffset = 0x1d0;
+constexpr size_t receiverEnabledOffset = 0x3d7;
+constexpr size_t receiverPowerOffset = 0x200;
+constexpr size_t receiverAnchorOffset = 0x3e8;
+constexpr size_t anchorEntityOffset = 0x38;
+constexpr size_t entityPositionOffset = 0x90;
+constexpr size_t maxWorldRadios = 4;
+
+struct TunedReceivers {
+    size_t worlds = 0;                    // world radios holding Spotify Radio, playing, with a readable position
+    size_t unplaced = 0;                  // world radios holding Spotify Radio whose position could not be read
+    std::array<spotify_radio::Position, maxWorldRadios> position{};
+};
+
+bool receiverHoldsSpotify(uintptr_t receiver) {
+    uintptr_t station = 0, copy = 0;
+    return read(receiver + receiverStationOffset, station) && station == replacementStation &&
+           read(receiver + receiverStationCopyOffset, copy) && copy == replacementStation;
+}
+
+uint32_t receiverStationKey(uintptr_t receiver) {
+    uintptr_t station = 0, descriptor = 0;
+    uint32_t key = 0;
+    if (read(receiver + receiverStationOffset, station) && station &&
+        read(station + stationMetadataOffset, descriptor) && descriptor)
+        read(descriptor + metadataKeyOffset, key);
+    return key;
+}
+
+bool receiverPosition(uintptr_t receiver, spotify_radio::Position& place) {
+    uintptr_t anchor = 0, entity = 0;
+    float xyz[3]{};
+    if (!read(receiver + receiverAnchorOffset, anchor) || !anchor || !read(anchor + anchorEntityOffset, entity) || !entity ||
+        !read(entity + entityPositionOffset, xyz) || !std::isfinite(xyz[0]) || !std::isfinite(xyz[1]) || !std::isfinite(xyz[2]))
+        return false;
+    place = {xyz[0], xyz[1], xyz[2]};
+    return true;
+}
+
+// Reads the receivers tuned to Spotify Radio. Everything read is checked: a slot past the live part of the array, a freed
+// receiver or a receiver of another class fails the class or station test and is ignored.
+TunedReceivers tunedReceivers(uintptr_t base) {
+    TunedReceivers result;
+    RadioLock guard(base);
+    uintptr_t holder = 0, list = 0;
+    if (!replacementStation || !read(replacementStation + stationReceiversOffset, holder) || !holder ||
+        !read(holder + receiverArrayOffset, list) || !list) return result;
+    std::array<uintptr_t, receiverArraySlots> seen{};
+    for (size_t i = 0; i < receiverArraySlots; ++i) {
+        uintptr_t receiver = 0, type = 0;
+        if (!read(list + i * sizeof(uintptr_t), receiver) || !receiver || !read(receiver, type)) continue;
+        if (std::find(seen.begin(), seen.begin() + i, receiver) != seen.begin() + i) continue;
+        seen[i] = receiver;
+        if (type == base + worldReceiverClass && receiverHoldsSpotify(receiver)) {
+            uint8_t enabled = 0;
+            uint32_t power = 0;
+            if (!read(receiver + receiverEnabledOffset, enabled) || enabled != 1 ||
+                !read(receiver + receiverPowerOffset, power) || power != 1) continue;
+            spotify_radio::Position place{};
+            if (!receiverPosition(receiver, place)) ++result.unplaced;
+            else if (result.worlds < maxWorldRadios) result.position[result.worlds++] = place;
+        }
+    }
+    return result;
+}
+
+float loudness(spotify_radio::StereoGain gain) { return gain.left + gain.right; }
+
 SpatialBridge* startSpatial() {
     const auto pid = std::to_wstring(GetCurrentProcessId());
     const auto name = L"Local\\LarpSpotifySpatial-" + pid;
@@ -379,6 +460,8 @@ void trial() {
     };
     bool lastReceiverOff = false;
     bool lastPowerSuppressed = false;
+    bool lastWorldAudible = false;
+    int lastWorlds = -1, lastUnplaced = -1;
     const bool canCheckVehiclePower = vehicleRadioPowerSupported(base);
     constexpr uint8_t engineBitSignature[]{
         0x8a,0x40,0x10,0x24,0x04,0xc0,0xe8,0x02
@@ -402,6 +485,7 @@ void trial() {
     logLine(canReadDialogue && canReadCinematic ? "[RadioSpatial] Dialogue and cinematic signals available."
                                                : "[RadioSpatial] A dialogue or cinematic signal is unavailable.");
 
+    logLine("[RadioSpatial] On-foot listening enabled: world radios.");
     logLine("[RadioTrial] Armed. Waiting for the original registry and no active station.");
     for (;;) {
         uintptr_t manager = 0;
@@ -450,11 +534,50 @@ void trial() {
         bool powerSuppressed = false;
         EntryRadioSample sample;
         const bool retuning = (call(retuningNative) & 0xff) != 0;
-        const auto gain = emitter.update(seated, selected, retuning, radioRange, receiverOff,
+        auto gain = emitter.update(seated, selected, retuning, radioRange, receiverOff,
             [&](const auto& vehicle, bool& off) {
                 return spotifyReceiverOn(base, vehicle, off, seated, canCheckVehiclePower, canReadEngineAudio,
                     powerSuppressed, sample);
             }, readCamera);
+        // On foot: a world radio tuned to Spotify Radio plays from where it stands. It does not move the player's station
+        // index, so it is read from the receivers tuned to the station.
+        const auto tuned = tunedReceivers(base);
+        bool worldAudible = false;
+        float nearestWorld = -1.0f;
+        if (!seated && tuned.worlds) {
+            const auto ped = vehicle_position::call<vehicle_position::Entity>(vehicle_position::player);
+            if (ped) {
+                const auto player = vehicle_position::call<vehicle_position::Vector>(vehicle_position::coords, ped.a, ped.b, 1ull).xyz();
+                const auto camera = readCamera();
+                spotify_radio::StereoGain world{};
+                for (size_t i = 0; i < tuned.worlds; ++i) {
+                    const auto& place = tuned.position[i];
+                    const float metres = std::sqrt((place.x - player.x) * (place.x - player.x) +
+                                                   (place.y - player.y) * (place.y - player.y) +
+                                                   (place.z - player.z) * (place.z - player.z));
+                    if (nearestWorld < 0 || metres < nearestWorld) nearestWorld = metres;
+                    const auto heard = spotify_radio::spatialGain(place, player, camera.position.xyz(), camera.right.xyz(),
+                                                                  false, true, radioRange);
+                    if (loudness(heard) > loudness(world)) world = heard;
+                }
+                if (loudness(world) > loudness(gain)) {
+                    gain = world;
+                    receiverOff = false;
+                }
+                worldAudible = loudness(world) > 0;
+            }
+        }
+        if (static_cast<int>(tuned.worlds) != lastWorlds || static_cast<int>(tuned.unplaced) != lastUnplaced ||
+            worldAudible != lastWorldAudible) {
+            char text[200]{};
+            std::snprintf(text, sizeof(text),
+                "[RadioSpatial] World radios tuned to Spotify Radio: %zu playing, %zu without a readable position; nearest %.1f m; %s.",
+                tuned.worlds, tuned.unplaced, nearestWorld, worldAudible ? "audible" : "out of range or not used");
+            logLine(text);
+            lastWorlds = static_cast<int>(tuned.worlds);
+            lastUnplaced = static_cast<int>(tuned.unplaced);
+            lastWorldAudible = worldAudible;
+        }
         if (powerSuppressed && !lastPowerSuppressed) {
             logLine(seated ? "[RadioSpatial] Stock vehicle radio predicate blocked cabin playback."
                            : "[RadioSpatial] Stock vehicle radio predicate blocked exterior playback.");

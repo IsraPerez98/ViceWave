@@ -414,7 +414,8 @@ void tick(double dt, double& timer) {
     // The station stays live outside the car while the engine runs and you are within range,
     // so the music keeps coming from the car like any other radio.
     const bool live = stationPlaying();
-    const bool onStation = inCar && live;
+    // On foot the station can still be live: a world radio in range, the headphones, or the car you left.
+    const bool onStation = live;
     if (onStation && !g_onStation) {  // tuned to Spotify Radio, or got in with it on
         showCard(8.0);
         if (g_set.autoPlay && st.status != media::PLAYING && st.status != media::NOT_RUNNING) media::play();
