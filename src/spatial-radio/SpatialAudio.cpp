@@ -18,6 +18,7 @@
 #include "SpatialMix.h"
 #include "SpatialBridge.h"
 #include "SpatialProcessor.h"
+#include "FolderPlayer.h"
 
 using Microsoft::WRL::ComPtr;
 using Microsoft::WRL::RuntimeClass;
@@ -508,6 +509,201 @@ bool checkSpatialProcessor() {
     return false;
 }
 
+// ---- folder music ([Source] Mode=folder) ------------------------------------------------------------------------------
+// The station plays the audio files of a folder instead of recording another app: no silent output needed. The files
+// are decoded by FolderPlayer.h and go through the same spatial mixer. The card's buttons reach this over a shared
+// memory block, and the song goes back to the card and to the radio wheel's song lines.
+bool folderModeSelected(const std::wstring& ini) {
+    wchar_t mode[16]{};
+    GetPrivateProfileStringW(L"Source", L"Mode", L"app", mode, 16, ini.c_str());
+    return _wcsicmp(mode, L"folder") == 0;
+}
+
+std::wstring sourceFolder(const std::wstring& ini) {
+    wchar_t raw[MAX_PATH]{}, expanded[MAX_PATH]{};
+    GetPrivateProfileStringW(L"Source", L"Folder", L"", raw, MAX_PATH, ini.c_str());
+    std::wstring s = raw;
+    while (!s.empty() && (s.back() == L' ' || s.back() == L'\t' || s.back() == L'"')) s.pop_back();
+    size_t a = 0;
+    while (a < s.size() && (s[a] == L' ' || s[a] == L'\t' || s[a] == L'"')) ++a;
+    s = s.substr(a);
+    while (s.size() > 3 && (s.back() == L'\\' || s.back() == L'/')) s.pop_back();
+    if (s.empty()) return s;
+    return ExpandEnvironmentStringsW(s.c_str(), expanded, MAX_PATH) ? std::wstring(expanded) : s;
+}
+
+// The station script's block of the title and artist for the radio wheel (the same layout DesktopBridge.h has).
+struct WheelBridge {
+    uint32_t magic;
+    volatile LONG active;
+    volatile LONG64 tick;
+    volatile LONG sequence;
+    uint32_t titleSize, artistSize;
+    volatile LONG pauseStatus;
+    char title[192], artist[192];
+};
+static_assert(sizeof(WheelBridge) == 416 && offsetof(WheelBridge, title) == 32 && offsetof(WheelBridge, artist) == 224);
+
+void publishWheel(WheelBridge& wheel, const std::string& title, const std::string& artist) {
+    const LONG sequence = wheel.sequence;
+    InterlockedExchange(&wheel.sequence, sequence + 1);  // odd: being written
+    MemoryBarrier();
+    folder_radio::copyText(wheel.title, sizeof wheel.title, title);
+    folder_radio::copyText(wheel.artist, sizeof wheel.artist, artist);
+    wheel.titleSize = static_cast<uint32_t>(std::strlen(wheel.title));
+    wheel.artistSize = static_cast<uint32_t>(std::strlen(wheel.artist));
+    MemoryBarrier();
+    InterlockedExchange(&wheel.sequence, sequence + 2);
+}
+
+int runFolderMode(DWORD pid, HANDLE game, SpatialBridge* spatial, const std::wstring& ini) {
+    std::printf("Folder music mode.\n");
+    wchar_t name[80]{};
+    swprintf_s(name, L"Local\\LarpRadioFolder-%lu", pid);
+    const HANDLE mapping = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0,
+                                              sizeof(folder_radio::Bridge), name);
+    auto* bridge = mapping ? static_cast<folder_radio::Bridge*>(MapViewOfFile(mapping, FILE_MAP_WRITE, 0, 0,
+                                                                              sizeof(folder_radio::Bridge))) : nullptr;
+    if (!bridge) { std::printf("Could not create the folder bridge (%lu).\n", GetLastError()); return 1; }
+    bridge->magic = folder_radio::kMagic;
+    wchar_t wheelName[80]{};
+    swprintf_s(wheelName, L"Local\\LarpSpotifyRadio-%lu", pid);
+    const HANDLE wheelMap = OpenFileMappingW(FILE_MAP_WRITE, FALSE, wheelName);
+    auto* wheel = wheelMap ? static_cast<WheelBridge*>(MapViewOfFile(wheelMap, FILE_MAP_WRITE, 0, 0, sizeof(WheelBridge))) : nullptr;
+    if (wheel && wheel->magic != 0x53505231) { UnmapViewOfFile(wheel); wheel = nullptr; }
+
+    ComPtr<IXAudio2> audio;
+    IXAudio2MasteringVoice* master = nullptr;
+    IXAudio2SourceVoice* source = nullptr;
+    HRESULT status = XAudio2Create(&audio);
+    if (SUCCEEDED(status)) status = audio->CreateMasteringVoice(&master, 2, 44100);
+    WAVEFORMATEX format{WAVE_FORMAT_PCM, 2, 44100, 176400, 4, 16, 0};
+    if (SUCCEEDED(status)) status = audio->CreateSourceVoice(&source, &format);
+    if (SUCCEEDED(status)) status = source->Start();
+    if (FAILED(status)) {
+        std::printf("Could not open the Windows output for XAudio2 (%08lx).\n", status);
+        if (master) master->DestroyVoice();
+        return 1;
+    }
+
+    folder_radio::Player player;
+    spotify_radio::SpatialProcessor processor(spotify_radio::SpatialSettings::load());
+    const auto applyIni = [&] {
+        const bool shuffle = GetPrivateProfileIntW(L"Source", L"Shuffle", 1, ini.c_str()) != 0;
+        const bool sub = GetPrivateProfileIntW(L"Source", L"Subfolders", 1, ini.c_str()) != 0;
+        const auto folder = sourceFolder(ini);
+        player.configure(folder, shuffle, sub);
+        processor.setRadioVolume(spotify_radio::SpatialSettings::load().radioVolume);
+        std::printf("Folder: %ls (shuffle=%d subfolders=%d)\n", folder.empty() ? L"(not set)" : folder.c_str(), shuffle, sub);
+    };
+    applyIni();
+    player.start();
+
+    std::array<std::array<short, 4096>, 6> buffers{};
+    std::vector<short> input(2 * 882);
+    unsigned submitted = 0;
+    ULONGLONG nextIni = 0, nextPublish = 0;
+    FILETIME seen{};
+    std::string wheelTitle = "\x01", wheelArtist;
+    bool pausedByGame = false, receiverMuted = false;
+    constexpr unsigned frames = 882;  // 20 ms
+    while (WaitForSingleObject(game, 0) == WAIT_TIMEOUT) {
+        const ULONGLONG now = GetTickCount64();
+        if (now >= nextIni) {
+            nextIni = now + 400;
+            WIN32_FILE_ATTRIBUTE_DATA attributes{};
+            if (GetFileAttributesExW(ini.c_str(), GetFileExInfoStandard, &attributes) &&
+                CompareFileTime(&attributes.ftLastWriteTime, &seen) != 0) {
+                const bool first = seen.dwLowDateTime == 0 && seen.dwHighDateTime == 0;
+                seen = attributes.ftLastWriteTime;
+                if (!first) applyIni();
+            }
+        }
+        const LONG cmd = InterlockedExchange(&bridge->cmd, 0);
+        if (cmd) {
+            player.command(cmd);
+            if (cmd & (folder_radio::kPlay | folder_radio::kPause)) pausedByGame = false;  // the player took over
+        }
+        if (wheel) {  // the game's pause or map screen pauses the music, and resumes it only if we paused it
+            const LONG screen = wheel->pauseStatus;
+            if (screen == 2 && player.playing() && !pausedByGame) { player.command(folder_radio::kPause); pausedByGame = true; }
+            else if (screen == 1 && pausedByGame) { player.command(folder_radio::kPlay); pausedByGame = false; }
+        }
+        if (now >= nextPublish) {
+            nextPublish = now + 100;
+            player.publish(*bridge);
+            if (wheel) {
+                std::string title, artist;
+                player.current(title, artist);
+                if (title != wheelTitle || artist != wheelArtist) {
+                    publishWheel(*wheel, title, artist);
+                    wheelTitle = title; wheelArtist = artist;
+                }
+            }
+        }
+        const bool powerOff = (InterlockedCompareExchange(&spatial->mode, 0, 0) & receiverOffMode) != 0;
+        if (powerOff != receiverMuted) { source->SetVolume(powerOff ? 0.0f : 1.0f); receiverMuted = powerOff; }
+
+        XAUDIO2_VOICE_STATE voice{};
+        source->GetState(&voice, XAUDIO2_VOICE_NOSAMPLESPLAYED);
+        while (voice.BuffersQueued < 4) {
+            const auto gain = currentSpatial(*spatial);
+            const LONG mode = InterlockedCompareExchange(&spatial->mode, 0, 0);
+            const bool audible = (gain.left > 0 || gain.right > 0) && !powerOff;
+            size_t got = 0;
+            if (audible) {  // out of range or off: the track waits instead of playing to nobody
+                got = player.read(input.data(), frames);
+                if (got < frames) std::fill(input.begin() + 2 * got, input.end(), short(0));
+            }
+            auto& pcm = buffers[submitted % buffers.size()];
+            if (!processor.render(got ? input.data() : nullptr, pcm.data(), frames, gain, mode)) break;
+            XAUDIO2_BUFFER buffer{};
+            buffer.AudioBytes = frames * 4;
+            buffer.pAudioData = reinterpret_cast<const BYTE*>(pcm.data());
+            if (FAILED(source->SubmitSourceBuffer(&buffer))) break;
+            ++submitted;
+            ++voice.BuffersQueued;
+        }
+        Sleep(5);
+    }
+    source->DestroyVoice();
+    master->DestroyVoice();
+    if (wheel) UnmapViewOfFile(wheel);
+    if (wheelMap) CloseHandle(wheelMap);
+    UnmapViewOfFile(bridge);
+    CloseHandle(mapping);
+    return 0;
+}
+
+// --folder-test <folder> [seconds]: plays nothing, only decodes: tags, cover, duration, position, skip.
+int folderTest(const std::wstring& folder, int seconds) {
+    folder_radio::Player player;
+    player.configure(folder, false, true);
+    player.start();
+    player.command(folder_radio::kPlay);
+    std::vector<short> input(2 * 882);
+    long long total = 0;
+    std::string last;
+    folder_radio::Bridge bridge{};
+    bool skipped = false;
+    for (int tick = 0; tick < seconds * 50; ++tick) {  // 20 ms steps, a bit faster than real time is fine
+        const size_t got = player.read(input.data(), 882);
+        total += static_cast<long long>(got);
+        if (tick % 5 == 0) {
+            player.publish(bridge);
+            if (bridge.title != last) {
+                last = bridge.title;
+                std::printf("track: '%s' by '%s' cover=%ls dur=%lldms files=%ld\n", bridge.title, bridge.artist,
+                            bridge.cover[0] ? bridge.cover : L"(none)", static_cast<long long>(bridge.durMs), bridge.tracks);
+            }
+        }
+        if (!skipped && tick == seconds * 25) { skipped = true; std::printf("-> next\n"); player.command(folder_radio::kNext); }
+        Sleep(20);
+    }
+    std::printf("decoded frames=%lld (%.1f s of audio in %d s) status=%ld\n", total, total / 44100.0, seconds, bridge.status);
+    return total > 44100 ? 0 : 1;
+}
+
 int main(int argc, char** argv) {
     const auto directory = moduleDirectory();
     if (directory.empty()) return 1;
@@ -515,6 +711,12 @@ int main(int argc, char** argv) {
     FILE* output = nullptr;
     if (_wfreopen_s(&output, logPath.c_str(), L"w", stdout)) return 1;
     setvbuf(stdout, nullptr, _IONBF, 0);
+    if (argc >= 3 && std::string_view(argv[1]) == "--folder-test") {
+        CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        wchar_t wide[MAX_PATH]{};
+        MultiByteToWideChar(CP_ACP, 0, argv[2], -1, wide, MAX_PATH);
+        return folderTest(wide, argc > 3 ? std::atoi(argv[3]) : 6);
+    }
     if (argc == 2 && std::string_view(argv[1]) == "--self-test-spatial") {
         const bool verified = checkSpatialProcessor();
         std::printf("Spatial DSP: stereo direction, distance, peak limit and fade: %s\n", verified ? "PASS" : "FAIL");
@@ -572,7 +774,9 @@ int main(int argc, char** argv) {
     const HANDLE mapping = OpenFileMappingW(FILE_MAP_WRITE, FALSE, name);
     auto* spatial = mapping ? static_cast<SpatialBridge*>(MapViewOfFile(mapping, FILE_MAP_WRITE, 0, 0,
                                                                          sizeof(SpatialBridge))) : nullptr;
-    if (game && spatial) {
+    if (game && spatial && folderModeSelected(ini)) {
+        runFolderMode(pid, game, spatial, ini);
+    } else if (game && spatial) {
         SetLastError(ERROR_SUCCESS);
         const HANDLE owner = CreateMutexW(nullptr, TRUE, L"Local\\LarpSpotifyAudioRouteOwner");
         if (owner && GetLastError() != ERROR_ALREADY_EXISTS) {

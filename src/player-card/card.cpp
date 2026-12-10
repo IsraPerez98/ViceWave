@@ -398,6 +398,7 @@ void tick(double dt, double& timer) {
 void cardScript() {
     if (HMODULE vh = GetModuleHandleW(L"ViceHook.dll")) g_getPad = (GetPadFn)GetProcAddress(vh, "getPadState");
     readSettings();
+    media::setIni(g_ini);
     media::setSource(media::ANY);  // the station plays whichever app is on the silent output
     media::start();
     logLine("[SpotifyRadio] Player card ready.");

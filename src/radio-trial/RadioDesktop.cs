@@ -69,6 +69,20 @@ internal static class RadioDesktop {
         } catch(Exception) {}
         return sourceApp;
     }
+    // [Source] Mode=folder: the audio helper plays the files itself and writes the song, so this helper stays idle.
+    static bool FolderMode() {
+        try {
+            string file=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"SpotifyRadio.ini");
+            bool section=false;
+            foreach(var raw in File.ReadAllLines(file)) {
+                var line=raw.Trim();
+                if(line.StartsWith("["))section=String.Equals(line,"[Source]",StringComparison.OrdinalIgnoreCase);
+                else if(section&&line.StartsWith("Mode=",StringComparison.OrdinalIgnoreCase))
+                    return String.Equals(line.Substring(5).Trim(),"folder",StringComparison.OrdinalIgnoreCase);
+            }
+        } catch(Exception) {}
+        return false;
+    }
     static bool GameSource(string id) {
         var low=(id??"").ToLowerInvariant();
         return low.Contains("larp")||low.Contains("vodka")||low.Contains("game_scarlett")||low.Contains("victory")||low.Contains("darner");
@@ -382,6 +396,11 @@ internal static class RadioDesktop {
                                 return 4;
                             }
                             Note("Connected to LARP native radio station.");
+                            if(FolderMode()) {
+                                Note("Folder music mode: the audio helper publishes the song. Waiting for LARP to exit.");
+                                while(!game.WaitForExit(500)) {}
+                                return 0;
+                            }
                             var stop=new ManualResetEvent(false);
                             var metadata=new Thread(()=>TrackWatcher(name,stop));
                             metadata.IsBackground=true;

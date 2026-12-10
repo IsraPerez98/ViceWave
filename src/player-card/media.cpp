@@ -24,6 +24,7 @@
 #include <math.h>
 
 #include "media.h"
+#include "../spatial-radio/FolderBridge.h"
 
 using namespace winrt::Windows::Media::Control;
 using PS = GlobalSystemMediaTransportControlsSessionPlaybackStatus;
@@ -38,6 +39,7 @@ std::atomic<int>  g_source{ANY};
 std::mutex        g_lock;
 State             g_state;
 std::atomic<int>  g_wantVol{-1};  // a volume change waiting, 0..100
+std::wstring      g_ini;         // SpotifyRadio.ini
 std::wstring      g_lastId;      // the app that was playing most recently (worker thread only)
 
 std::wstring lower(std::wstring s) {
@@ -469,11 +471,116 @@ std::string backgroundFor(const std::string& cover) {
     return out;
 }
 
+// ---- folder music ([Source] Mode=folder) ------------------------------------------------------------------------------
+// The helper plays a folder itself and tells us the song through "Local\LarpRadioFolder-<pid>"; the card's buttons
+// are passed back the same way. Nothing here touches Windows' media session.
+bool folderMode() {
+    if (g_ini.empty()) return false;
+    wchar_t mode[16]{};
+    GetPrivateProfileStringW(L"Source", L"Mode", L"app", mode, 16, g_ini.c_str());
+    return _wcsicmp(mode, L"folder") == 0;
+}
+
+std::string folderArt(const std::string& coverUtf8, std::string& bg) {
+    static std::map<std::string, std::pair<std::string, std::string>> done;  // helper's PNG -> rounded cover, background
+    bg.clear();
+    if (coverUtf8.empty() || g_artDir.empty()) return {};
+    auto hit = done.find(coverUtf8);
+    if (hit != done.end()) { bg = hit->second.second; return hit->second.first; }
+    if (done.size() >= kMaxArt) return {};
+    std::string rounded;
+    const std::wstring outW = g_artDir + L"art-" + std::to_wstring(++g_artSerial) + L"-cover.png";
+    if (makeCover(utf8ToWide(coverUtf8), outW)) rounded = wideToUtf8(outW);
+    if (!rounded.empty()) bg = backgroundFor(rounded);
+    done[coverUtf8] = {rounded, bg};
+    return rounded;
+}
+
+void runFolder() {
+    prepareArtDir();
+    try { makeIcons(); } catch (...) {}
+    wchar_t name[80]{};
+    swprintf_s(name, L"Local\\LarpRadioFolder-%lu", GetCurrentProcessId());
+    folder_radio::Bridge* bridge = nullptr;
+    std::string title, artist, art, bg;
+    LONG shownSerial = -1;
+    while (!g_stop.load()) {
+        if (!bridge) {
+            if (HANDLE m = OpenFileMappingW(FILE_MAP_ALL_ACCESS, FALSE, name)) {
+                bridge = static_cast<folder_radio::Bridge*>(MapViewOfFile(m, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(folder_radio::Bridge)));
+                CloseHandle(m);
+                if (bridge && bridge->magic != folder_radio::kMagic) { UnmapViewOfFile(bridge); bridge = nullptr; }
+            }
+        }
+        const int cmd = g_cmd.exchange(0);
+        State out;
+        if (!bridge) {
+            snprintf(out.track, sizeof out.track, "%s", "Starting the folder player");
+            snprintf(out.title, sizeof out.title, "%s", "Starting...");
+            out.status = STOPPED;
+        } else {
+            LONG bits = 0;
+            if (cmd & 1) bits |= folder_radio::kPlay;
+            if (cmd & 2) bits |= folder_radio::kPause;
+            if (cmd & 4) bits |= folder_radio::kNext;
+            if (cmd & 8) bits |= folder_radio::kPrev;
+            if (bits) InterlockedOr(&bridge->cmd, bits);
+
+            const LONG serial = bridge->serial;
+            if (!(serial & 1) && serial != shownSerial) {
+                char t[160], a[96];
+                wchar_t cover[260];
+                memcpy(t, const_cast<const char*>(bridge->title), sizeof t);
+                memcpy(a, const_cast<const char*>(bridge->artist), sizeof a);
+                memcpy(cover, const_cast<const wchar_t*>(bridge->cover), sizeof cover);
+                MemoryBarrier();
+                if (bridge->serial == serial) {
+                    t[sizeof t - 1] = 0; a[sizeof a - 1] = 0; cover[259] = 0;
+                    title = t; artist = a;
+                    try { art = folderArt(wideToUtf8(cover), bg); } catch (...) { art.clear(); bg.clear(); }
+                    shownSerial = serial;
+                }
+            }
+            const LONG st = bridge->status;
+            if (st == 0) {
+                snprintf(out.title, sizeof out.title, "%s", "No music found");
+                snprintf(out.artist, sizeof out.artist, "%s", "Set Folder under [Source] in SpotifyRadio.ini");
+                snprintf(out.track, sizeof out.track, "%s", "No music found");
+                out.status = STOPPED;
+            } else {
+                out.status = st == 3 ? PLAYING : PAUSED;
+                snprintf(out.title, sizeof out.title, "%s", title.c_str());
+                snprintf(out.artist, sizeof out.artist, "%s", artist.c_str());
+                snprintf(out.track, sizeof out.track, "%s", artist.empty() ? title.c_str() : (artist + " - " + title).c_str());
+                snprintf(out.art, sizeof out.art, "%s", art.c_str());
+                snprintf(out.bg, sizeof out.bg, "%s", bg.c_str());
+                const long long dur = bridge->durMs;
+                if (dur > 0) {
+                    out.durMs = dur;
+                    const long long pos = bridge->posMs;
+                    out.posMs = pos < 0 ? 0 : (pos > dur ? dur : pos);
+                }
+                out.stamp = static_cast<unsigned long long>(bridge->stamp);
+            }
+        }
+        snprintf(out.app, sizeof out.app, "%s", "Music folder");
+        out.volume = -1;
+        publish(out);
+        for (int i = 0; i < 2 && !g_stop.load() && g_cmd.load() == 0; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    if (bridge) UnmapViewOfFile(bridge);
+}
+
 void run() {
     try {
         winrt::init_apartment(winrt::apartment_type::multi_threaded);
     } catch (...) {
         publishNone("media session unavailable");
+        return;
+    }
+    if (folderMode()) {
+        try { runFolder(); } catch (...) {}
+        try { winrt::uninit_apartment(); } catch (...) {}
         return;
     }
     prepareArtDir();
@@ -583,6 +690,7 @@ void stop() {
     g_thread = nullptr;
 }
 
+void setIni(const wchar_t* path) { g_ini = path ? path : L""; }
 void setSource(int s) { g_source = (s >= ANY && s <= SPOTIFAST) ? s : ANY; }
 void play()  { g_cmd |= 1; }
 void pause() { g_cmd |= 2; }

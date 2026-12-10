@@ -22,6 +22,7 @@ struct State {
     unsigned long long stamp = 0;  // GetTickCount64() when posMs was read
 };
 
+void setIni(const wchar_t* path);  // SpotifyRadio.ini, so [Source] Mode=folder is seen
 void start();               // starts the worker thread (once)
 void stop();                // asks it to finish and waits for it
 void setSource(int s);      // ANY, SPOTIFY or SPOTIFAST

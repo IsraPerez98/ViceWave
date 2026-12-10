@@ -26,7 +26,7 @@ exit /b %BUILD_RESULT%
 :compile
 lib /nologo /machine:x64 "/def:%SOURCES%\vicehook-sdk\ViceHook.def" /out:ViceHook.lib || exit /b 1
 cl /nologo /W4 /EHsc /std:c++17 /O2 /MT /LD /utf-8 /DWINRT_LEAN_AND_MEAN "/I%SOURCES%\vicehook-sdk" "/I%SOURCES%\player-card" "%SOURCES%\radio-trial\RadioTrial.cpp" "%SOURCES%\player-card\card.cpp" "%SOURCES%\player-card\media.cpp" ViceHook.lib /link /OUT:mods\zSpotifyRadioTrial.dll user32.lib windowsapp.lib ole32.lib windowscodecs.lib || exit /b 1
-cl /nologo /W4 /EHsc /std:c++17 /O2 /MT "%SOURCES%\spatial-radio\SpatialAudio.cpp" /link /OUT:mods\SpotifySpatialAudio.exe /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup xaudio2.lib mmdevapi.lib ole32.lib runtimeobject.lib || exit /b 1
+cl /nologo /W4 /EHsc /std:c++17 /O2 /MT "%SOURCES%\spatial-radio\SpatialAudio.cpp" /link /OUT:mods\SpotifySpatialAudio.exe /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup xaudio2.lib mmdevapi.lib ole32.lib runtimeobject.lib mfplat.lib mfreadwrite.lib mfuuid.lib gdi32.lib propsys.lib shell32.lib windowscodecs.lib uuid.lib gdi32.lib || exit /b 1
 "%DOTNETFX%\csc.exe" /nologo /warnaserror /target:winexe /optimize+ /platform:x64 /out:mods\SpotifyRadioMetadata.exe "/r:%WINMD%" "/r:%DOTNETFX%\System.Runtime.dll" "/r:%DOTNETFX%\System.Runtime.WindowsRuntime.dll" "/r:%DOTNETFX%\System.Runtime.InteropServices.WindowsRuntime.dll" "%SOURCES%\radio-trial\RadioDesktop.cs" || exit /b 1
 copy /y "..\config\SpotifyRadio.ini" "mods\SpotifyRadio.ini" >nul || exit /b 1
 start "" /wait "mods\SpotifyRadioMetadata.exe" --self-test
