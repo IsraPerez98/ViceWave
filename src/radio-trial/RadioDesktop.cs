@@ -323,9 +323,16 @@ internal static class RadioDesktop {
         catch(ObjectDisposedException) { }
     }
 
+    // The game executables the helper trusts beside its mods folder: LARP, and vodka, which loads the same mods.
+    static bool IsGameExecutable(string executable) {
+        string name = Path.GetFileName(executable);
+        return String.Equals(name, "larp.exe", StringComparison.OrdinalIgnoreCase) ||
+               String.Equals(name, "vodka.exe", StringComparison.OrdinalIgnoreCase);
+    }
+
     static bool MatchesLarpLayout(string helperFolder, string executable) {
         var directory = Path.GetDirectoryName(Path.GetFullPath(executable));
-        if (!String.Equals(Path.GetFileName(executable), "larp.exe", StringComparison.OrdinalIgnoreCase))
+        if (!IsGameExecutable(executable))
             return false;
         string mods = Path.GetFullPath(helperFolder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         if (String.Equals(mods, Path.Combine(directory, "mods"), StringComparison.OrdinalIgnoreCase))
@@ -342,6 +349,8 @@ internal static class RadioDesktop {
         if (!MatchesLarpLayout(Path.Combine(root, "mods"), executable) ||
             !MatchesLarpLayout(Path.Combine(bin, "mods") + Path.DirectorySeparatorChar, executable) ||
             !MatchesLarpLayout(Path.Combine(root, "mods"), Path.Combine(root, "larp.exe")) ||
+            !MatchesLarpLayout(Path.Combine(root, "mods"), Path.Combine(root, "vodka.exe")) ||
+            !MatchesLarpLayout(Path.Combine(bin, "mods"), Path.Combine(bin, "vodka.exe")) ||
             MatchesLarpLayout(Path.Combine(root, "other", "mods"), executable) ||
             MatchesLarpLayout(Path.Combine(bin, "mods"), Path.Combine(bin, "other.exe")) ||
             MatchesLarpLayout(Path.Combine(bin, "mods"), Path.Combine(root, "other", "bin", "larp.exe")))
