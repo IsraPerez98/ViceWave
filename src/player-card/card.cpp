@@ -27,7 +27,7 @@ struct Settings {
     int buttons = 1;       // 1: right stick + d-pad, 0: off
     int keys = 1;          // 1: Ctrl+Alt shortcuts, 0: off
     int autoPlay = 1;      // play Spotify when you tune to Spotify Radio
-    int pauseOnLeave = 1;  // pause it when you tune away or get out
+    int pauseOnLeave = 1;  // pause it once the station goes quiet (tuned away, engine off, walked out of range)
 };
 Settings g_set;
 wchar_t g_ini[MAX_PATH] = L"";
@@ -65,6 +65,7 @@ media::State g_st{};
 char g_lastTrack[192] = "";
 int g_lastStatus = -9;
 bool g_inCar = false, g_onStation = false, g_played = false;
+double g_quietSince = -1;
 unsigned short g_prevButtons = 0;
 float g_W = 2560, g_H = 1440;
 double g_winCheck = -10;
@@ -371,14 +372,24 @@ void tick(double dt, double& timer) {
 
     if (!safeNow()) return;
     const bool inCar = PED::IS_PED_IN_ANY_VEHICLE(PLAYER::PLAYER_PED_ID(), FALSE, FALSE, FALSE) != FALSE;
-    const bool onStation = inCar && stationPlaying();
+    // The station stays live outside the car while the engine runs and you are within range,
+    // so the music keeps coming from the car like any other radio.
+    const bool live = stationPlaying();
+    const bool onStation = inCar && live;
     if (onStation && !g_onStation) {  // tuned to Spotify Radio, or got in with it on
         showCard(8.0);
         if (g_set.autoPlay && st.status != media::PLAYING && st.status != media::NOT_RUNNING) media::play();
         g_played = true;
-    } else if (!onStation && g_onStation && g_played) {  // tuned away or got out
-        if (g_set.pauseOnLeave && st.status == media::PLAYING) media::pause();
-        g_played = false;
+    }
+    if (live || !g_played) {
+        g_quietSince = -1;
+    } else {  // tuned away, engine off or walked out of range: pause after a short grace
+        if (g_quietSince < 0) g_quietSince = g_clock;
+        if (g_clock - g_quietSince > 1.5) {
+            if (g_set.pauseOnLeave && st.status == media::PLAYING) media::pause();
+            g_played = false;
+            g_quietSince = -1;
+        }
     }
     g_inCar = inCar;
     g_onStation = onStation;

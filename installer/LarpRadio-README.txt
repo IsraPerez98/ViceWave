@@ -3,7 +3,9 @@ Larp Radio 1.0
 
 Adds a "Spotify Radio" station to the car radio in LARP. Whatever you play in
 Spotify or Spotifast comes out of the car like a real station: louder inside,
-muffled from outside, quiet while characters talk. A player card shows the
+muffled from outside, quiet while characters talk. Get out with the engine
+running and it keeps playing from the car, panned to where it is and fading
+as you walk away. A player card shows the
 cover, song, artist and progress whenever something changes.
 
 Larp Radio is a fork of Spotify Radio by Alex Guale Munoz
@@ -76,7 +78,8 @@ seconds, even with LARP running.
   Buttons=1     controller shortcuts on/off
   Keys=1        keyboard shortcuts on/off
   AutoPlay=1    resume music when you tune to the station
-  PauseOnLeave=1  pause music when you tune away or leave the car
+  PauseOnLeave=1  pause music once the station goes quiet: you tune away,
+                  turn the engine off or walk out of range
 
 [AudioRouting]
   SourceApp=Spotify.exe, spotifast.exe
