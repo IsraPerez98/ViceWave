@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Larp Radio</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root {
+  --bg: #09090b; --side: #0c0c0e; --surface: #111113; --surface2: #18181b; --line: rgb(255 255 255 / .07); --line2: rgb(255 255 255 / .12);
+  --fg: #fafafa; --muted: #a1a1aa; --faint: #71717a; --ok: #4ade80; --bad: #f87171; --warn: #fcd34d;
+  --font: "Geist Variable", Geist, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; --mono: "Geist Mono", "Cascadia Mono", Consolas, monospace;
+  --ease: cubic-bezier(.23, 1, .32, 1);
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body { background: var(--bg); color: var(--fg); font: 14px/1.5 var(--font); display: flex; -webkit-font-smoothing: antialiased; }
+button, input, select, textarea { font: inherit; color: inherit; }
+::selection { background: rgb(255 255 255 / .18); }
+* { scrollbar-width: thin; scrollbar-color: #27272a transparent; }
+:focus-visible { outline: 2px solid rgb(255 255 255 / .5); outline-offset: 2px; }
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+
+aside { width: 232px; flex: none; background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 16px 12px; min-height: 0; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 22px; font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+.brand svg { width: 30px; height: 30px; }
+.nav button { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: 13.5px; cursor: pointer; transition: background-color .15s, color .15s; }
+.nav button:hover { background: rgb(255 255 255 / .04); color: var(--fg); }
+.nav button[aria-selected="true"] { background: rgb(255 255 255 / .07); color: var(--fg); }
+.nav button[aria-selected="true"]::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 3px; border-radius: 99px; background: var(--fg); }
+svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.side-h { margin: 24px 10px 8px; font-size: 12px; color: var(--faint); }
+#builds { overflow: auto; flex: 1; min-height: 0; }
+.build { display: block; width: 100%; text-align: left; border: 0; background: none; border-radius: 8px; padding: 8px 10px; cursor: pointer; margin-bottom: 2px; transition: background-color .15s; }
+.build:hover { background: rgb(255 255 255 / .04); }
+.build[aria-current="true"] { background: rgb(255 255 255 / .07); }
+.build b { display: block; font-weight: 500; font-size: 13.5px; }
+.build small { display: block; color: var(--faint); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dot { display: inline-block; width: 6px; height: 6px; border-radius: 99px; background: var(--faint); margin-right: 6px; vertical-align: 1px; }
+.dot.on { background: var(--ok); }
+aside footer { padding-top: 10px; }
+
+main { flex: 1; min-width: 0; overflow-y: auto; }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 44px 32px 64px; animation: fade .16s var(--ease); }
+@keyframes fade { from { opacity: 0; transform: translateY(6px); } }
+h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+.sub { margin: 4px 0 24px; color: var(--muted); max-width: 64ch; font-size: 14px; }
+.cards { display: grid; gap: 16px; }
+.cols { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 980px) { .cols { grid-template-columns: 1fr; } }
+.card-s { background: var(--surface); border-radius: 16px; box-shadow: inset 0 0 0 1px var(--line); padding: 20px; }
+.card-s + .card-s { margin-top: 16px; }
+.row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.grow { flex: 1; min-width: 0; }
+.t1 { font-size: 14px; font-weight: 500; } .t2 { font-size: 12px; color: var(--muted); line-height: 1.6; margin-top: 4px; max-width: 70ch; }
+.t2.warn { color: var(--warn); }
+.fld { margin-top: 18px; } .fld:first-child { margin-top: 0; }
+.lab { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; font-size: 13px; font-weight: 500; }
+.lab em { font-style: normal; font-size: 12px; color: var(--faint); }
+.help { display: inline-grid; place-items: center; width: 14px; height: 14px; margin-left: 6px; color: var(--faint); vertical-align: -2px; cursor: help; }
+.help:hover { color: var(--fg); }
+.saved { margin-left: 8px; font-size: 11px; color: var(--ok); opacity: 0; transition: opacity .2s; }
+.saved.show { opacity: 1; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 36px; padding: 0 16px; border: 0; border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer; background: rgb(255 255 255 / .06); box-shadow: inset 0 0 0 1px var(--line); transition: background-color .15s, transform .15s, opacity .15s; }
+.btn:hover { background: rgb(255 255 255 / .1); } .btn:active { transform: scale(.97); }
+.btn.pri { background: var(--fg); color: var(--bg); box-shadow: none; } .btn.pri:hover { background: rgb(255 255 255 / .85); }
+.btn.dng { background: rgb(248 113 113 / .15); color: var(--bad); box-shadow: none; } .btn.dng:hover { background: rgb(248 113 113 / .25); }
+.btn.sm { height: 32px; padding: 0 12px; font-size: 13px; }
+.btn:disabled { opacity: .4; pointer-events: none; }
+input[type=text], select, textarea { width: 100%; background: rgb(255 255 255 / .04); border: 0; border-radius: 8px; padding: 8px 12px; font-size: 14px; box-shadow: inset 0 0 0 1px var(--line); outline: none; transition: box-shadow .15s; }
+input[type=text]:focus, select:focus, textarea:focus { box-shadow: inset 0 0 0 2px var(--line2); }
+input[type=text].num { font-size: 12.5px; }
+select option { background: var(--surface2); }
+textarea { min-height: 120px; font: 12.5px/1.6 var(--mono); resize: vertical; }
+input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 18px; background: none; cursor: pointer; }
+input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 99px; background: rgb(255 255 255 / .12); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 99px; background: var(--fg); border: 0; }
+.sw { position: relative; width: 36px; height: 20px; flex: none; border: 0; border-radius: 99px; background: rgb(255 255 255 / .1); cursor: pointer; transition: background-color .2s; }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 99px; background: #fff; box-shadow: 0 1px 2px #0006; transition: transform .2s var(--ease), background-color .2s; }
+.sw[aria-checked="true"] { background: var(--fg); } .sw[aria-checked="true"]::after { transform: translateX(16px); background: var(--bg); }
+.seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: rgb(255 255 255 / .04); box-shadow: inset 0 0 0 1px var(--line); }
+.seg button { border: 0; background: none; border-radius: 7px; padding: 5px 12px; font-size: 13px; color: var(--muted); cursor: pointer; transition: background-color .15s, color .15s; }
+.seg button:hover { color: var(--fg); } .seg button[aria-pressed="true"] { background: rgb(255 255 255 / .1); color: var(--fg); }
+.corners { display: grid; grid-template-columns: repeat(3, 30px); gap: 4px; }
+.corners button { height: 22px; border: 0; border-radius: 5px; background: rgb(255 255 255 / .06); cursor: pointer; transition: background-color .15s; }
+.corners button:hover { background: rgb(255 255 255 / .14); } .corners button[aria-pressed="true"] { background: var(--fg); }
+.facts { display: grid; grid-template-columns: 130px 1fr; gap: 10px 16px; margin: 0; font-size: 13px; }
+.facts dt { color: var(--muted); } .facts dd { margin: 0; word-break: break-all; }
+.log { margin-top: 16px; padding: 12px 14px; border-radius: 12px; background: var(--surface2); box-shadow: inset 0 0 0 1px var(--line); font: 12px/1.6 var(--mono); white-space: pre-wrap; }
+.log.bad { box-shadow: inset 0 0 0 1px rgb(248 113 113 / .4); }
+.empty { color: var(--muted); max-width: 56ch; }
+
+.stage { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; touch-action: none; box-shadow: inset 0 0 0 1px var(--line);
+  background: linear-gradient(180deg, #1b1b20 0%, #141418 60%, #0d0d10 60%, #0a0a0c 100%); }
+.pcard { position: absolute; background: rgb(9 9 11 / .82); border-radius: 10px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .14); display: grid; grid-template-columns: 31% 1fr; gap: 3%; padding: 4%; cursor: grab; }
+.pcard:active { cursor: grabbing; }
+.cv { background: linear-gradient(135deg, #52525b, #27272a); border-radius: 6px; aspect-ratio: 1; }
+.tx { display: flex; flex-direction: column; justify-content: center; gap: 6%; min-width: 0; }
+.tx i { display: block; height: 14%; background: rgb(250 250 250 / .85); border-radius: 99px; width: 80%; }
+.tx i + i { background: rgb(250 250 250 / .35); width: 55%; height: 11%; }
+.tx u { display: block; height: 7%; border-radius: 99px; background: rgb(255 255 255 / .14); position: relative; }
+.tx u::after { content: ""; position: absolute; inset: 0 55% 0 0; background: var(--fg); border-radius: 99px; }
+.hint { margin-top: 10px; font-size: 12px; color: var(--faint); }
+.check { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+.check span.grow { font-size: 13.5px; }
+#tip { position: fixed; z-index: 60; max-width: 290px; padding: 8px 12px; border-radius: 8px; background: var(--surface2); color: var(--muted); font-size: 12px; line-height: 1.6; box-shadow: 0 10px 30px #0008, inset 0 0 0 1px var(--line2); pointer-events: none; opacity: 0; transition: opacity .12s; }
+#tip.show { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand"><svg viewBox="0 0 32 32" fill="none" stroke="#fafafa" stroke-width="2" stroke-linecap="round"><circle cx="16" cy="16" r="12"/><circle cx="16" cy="16" r="3.5" fill="#fafafa" stroke="none"/><path d="M16 4v5M5.5 22l4.3-2.5M26.5 22l-4.3-2.5"/></svg>Larp Radio</div>
+  <div class="nav" role="tablist">
+    <button role="tab" id="tabInstall" data-tip="Install or remove Larp Radio in a build, and see what each build is made of."><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 20h16"/></svg>Install</button>
+    <button role="tab" id="tabTune" data-tip="Move the player card, set volumes and choose what plays. Changes apply while the game runs."><svg class="i" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Tune</button>
+  </div>
+  <div class="side-h">Builds</div>
+  <div id="builds" role="listbox" aria-label="Builds"></div>
+  <footer><button class="btn sm" id="addFolder" style="width:100%" data-tip="Look for LARP builds in another folder. Builds in D:\Games, Z:\Games and similar folders are found by themselves.">Add a folder</button></footer>
+</aside>
+<main><div class="wrap" id="page"></div></main>
+<div id="tip" role="tooltip"></div>
+<script>
+const TOKEN = "__TOKEN__";
+const $ = (s, r = document) => r.querySelector(s);
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); for (const k of kids) if (k != null) n.append(k); return n; };
+async function api(path, body) {
+  const r = await fetch(path, { method: body ? "POST" : "GET", headers: { "x-token": TOKEN, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  const j = r.status === 204 ? {} : await r.json();
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+setInterval(() => fetch("/api/ping", { headers: { "x-token": TOKEN } }).catch(() => {}), 5000);
+addEventListener("pagehide", () => navigator.sendBeacon("/api/bye?t=" + TOKEN));
+
+/* hover tips on anything with data-tip */
+const tipBox = $("#tip"); let tipTimer;
+document.addEventListener("pointerover", e => { const n = e.target.closest("[data-tip]"); clearTimeout(tipTimer); if (!n) { tipBox.classList.remove("show"); return; }
+  tipTimer = setTimeout(() => { tipBox.textContent = n.dataset.tip; const r = n.getBoundingClientRect(); tipBox.classList.add("show");
+    const w = tipBox.offsetWidth, h = tipBox.offsetHeight; let x = Math.min(innerWidth - w - 10, Math.max(10, r.left)), y = r.top - h - 8; if (y < 10) y = r.bottom + 8; if (n.closest("aside") && !n.closest("#builds")) { x = r.right + 8; y = r.top; }
+    tipBox.style.left = x + "px"; tipBox.style.top = y + "px"; }, 350); });
+document.addEventListener("pointerdown", () => tipBox.classList.remove("show"));
+const tip = (node, text) => { node.dataset.tip = text; return node; };
+const help = text => { const h = el("span", { className: "help", tabIndex: 0 }); h.innerHTML = '<svg class="i" viewBox="0 0 24 24" style="width:14px;height:14px"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 115 .5c0 1.5-2.5 2-2.5 3.5M12 17h0"/></svg>'; h.dataset.tip = text; return h; };
+
+let state = { builds: [], folders: [] }, current = null, tab = "install", ini = null;
+const loaderName = { vicehook: "ViceHook", vise: "VISE", none: "No mod loader" };
+const gameName = { stock: "Original 1.0.2.1 files", patched: "Changed by Larp Radio", other: "Changed (not by Larp Radio)", missing: "Not set" };
+
+async function refresh(keep, want) {
+  state = await api("/api/state");
+  if (want) { const w = state.builds.find(b => b.name === want); if (w) current = w.root; }
+  if ((!keep && !want) || !state.builds.find(b => b.root === current)) current = (state.builds.find(b => b.installed) || state.builds[0] || {}).root;
+  renderList(); await renderPage();
+}
+function renderList() {
+  const list = $("#builds"); list.replaceChildren();
+  if (!state.builds.length) list.append(el("p", { className: "empty", style: "padding:0 10px;font-size:13px", textContent: "No builds found. Add the folder that holds them." }));
+  for (const b of state.builds) {
+    const btn = el("button", { className: "build" }, el("b", {}, el("span", { className: "dot" + (b.installed ? " on" : "") }), b.name), el("small", { textContent: b.version || b.kind }));
+    btn.setAttribute("role", "option"); btn.setAttribute("aria-current", String(b.root === current));
+    btn.dataset.tip = b.root + (b.installed ? "\nLarp Radio is installed here." : "");
+    btn.onclick = async () => { current = b.root; renderList(); await renderPage(); };
+    list.append(btn);
+  }
+}
+const build = () => state.builds.find(b => b.root === current);
+$("#tabInstall").onclick = () => setTab("install"); $("#tabTune").onclick = () => setTab("tune");
+async function setTab(t) { tab = t; await renderPage(); }
+$("#addFolder").onclick = async () => { const { path } = await api("/api/pick", { title: "Folder that holds your LARP builds" }); if (path) { state = await api("/api/folders", { folder: path }); await refresh(true); } };
+
+function header(title, sub) { return [el("h1", { textContent: title }), el("p", { className: "sub", textContent: sub })]; }
+async function renderPage() {
+  const b = build(), page = $("#page"); page.replaceChildren();
+  for (const [id, name] of [["tabInstall", "install"], ["tabTune", "tune"]]) $("#" + id).setAttribute("aria-selected", String(tab === name));
+  page.style.animation = "none"; void page.offsetWidth; page.style.animation = "";
+  if (!b) { page.append(...header("Larp Radio", "No LARP build found yet. Add the folder that holds your builds.")); return; }
+  if (tab === "install") return renderInstall(b, page);
+  page.append(...header("Tune", b.name + (b.version ? "  " + b.version : "")));
+  if (!b.installed && b.kind !== "frontier") { page.append(el("p", { className: "empty", textContent: "Install Larp Radio in this build first, then come back to tune it." })); return; }
+  return renderTune(b, page);
+}
+
+/* ---------- install ---------- */
+function renderInstall(b, page) {
+  page.append(...header("Install", b.name + (b.version ? "  " + b.version : "")));
+  const facts = el("dl", { className: "facts" });
+  const add = (k, v) => facts.append(el("dt", { textContent: k }), el("dd", { textContent: v }));
+  add("Folder", b.root); add("Mod loader", loaderName[b.loader] + (b.loader === "vise" && b.viseOption && b.viseOption !== "on" ? " (off in options.ini)" : ""));
+  add("Game folder", b.game || "Not set"); add("Game files", gameName[b.gameState] || b.gameState);
+  page.append(el("div", { className: "card-s" }, facts));
+  const log = el("div", { className: "log", hidden: true });
+  const show = r => { log.hidden = false; log.className = "log" + (r.ok ? "" : " bad"); log.textContent = r.output || (r.ok ? "Done." : "Failed."); };
+  if (b.loader === "none") { page.append(el("p", { className: "empty", style: "margin-top:20px", textContent: "This build has no mod loader, so Larp Radio has nothing to load into. LARP and LARP Pre-release use ViceHook; larp frontier ships VISE." })); return; }
+  const box = el("div", { className: "card-s" });
+  if (!b.installed) {
+    box.append(el("div", { className: "t1", textContent: "Install Larp Radio" }), el("p", { className: "t2", textContent: b.loader === "vise"
+      ? "Runs here as a VISE mod. Installing turns VISE on, adds the mod and turns off Custom Radio, because both take over a radio station."
+      : "Loads through ViceHook. Installing also changes two game files so the station shows as Spotify Radio. Builds that share a game folder share that change; it is undone when the last one is removed." }));
+    const game = el("input", { type: "text", className: "num", value: b.game || "", placeholder: "Folder that holds game_scarlett_master.exe" });
+    const pick = tip(el("button", { className: "btn", textContent: "Browse" }), "Choose the folder of the game, version 1.0.2.1.");
+    pick.onclick = async () => { const { path } = await api("/api/pick", { title: "The game folder (version 1.0.2.1)" }); if (path) game.value = path; };
+    const go = tip(el("button", { className: "btn pri", textContent: "Install" }), "Close the game first. Nothing is changed until the checks pass.");
+    go.onclick = async () => { go.disabled = true; go.textContent = "Installing"; try { show(await api("/api/install", { root: b.root, game: game.value })); } catch (e) { show({ ok: false, output: e.message }); } await refresh(true); };
+    box.append(el("div", { className: "row", style: "margin-top:16px" }, el("div", { className: "grow" }, game), pick, go));
+  } else {
+    box.append(el("div", { className: "t1", textContent: "Larp Radio is installed" }), el("p", { className: "t2", textContent: "Close the game before removing it. Settings on the Tune tab change while the game runs." }));
+    const row = el("div", { className: "row", style: "margin-top:16px" });
+    if (b.loader !== "vise") { const a = tip(el("button", { className: "btn", textContent: "Check Spotify audio" }), "Confirms the silent output Spotify plays to, which the game picks up."); a.onclick = async () => show(await api("/api/audio", { root: b.root })); row.append(a); }
+    const rm = tip(el("button", { className: "btn dng", textContent: "Remove" }), "Takes Larp Radio out of this build. The game files are restored when no other build uses them.");
+    rm.onclick = async () => { if (!confirm("Remove Larp Radio from " + b.name + "?")) return; rm.disabled = true; try { show(await api("/api/uninstall", { root: b.root })); } catch (e) { show({ ok: false, output: e.message }); } await refresh(true); };
+    row.append(rm); box.append(row);
+  }
+  box.append(log); page.append(el("div", { style: "margin-top:16px" }, box));
+}
+
+/* ---------- tune ---------- */
+const timers = {};
+function save(root, section, key, value, flag) {
+  clearTimeout(timers[section + key]);
+  timers[section + key] = setTimeout(async () => {
+    try { await api("/api/ini", { root, section, key, value: String(value) }); ini[section] ??= {}; ini[section][key] = String(value); if (flag) { flag.classList.add("show"); setTimeout(() => flag.classList.remove("show"), 900); } }
+    catch (e) { alert(e.message); }
+  }, 120);
+}
+const iv = (s, k, d) => (ini[s] && ini[s][k] !== undefined && ini[s][k] !== "" ? ini[s][k] : d);
+
+async function renderTune(b, page) {
+  const info = await api("/api/ini?root=" + encodeURIComponent(b.root));
+  if (b.kind === "frontier") page.append(await customPanel(b));
+  if (info.present) { ini = info.values; page.append(radioPanel(b)); }
+  else if (b.kind !== "frontier") page.append(el("p", { className: "empty", textContent: "The settings file is missing: " + info.file }));
+}
+
+function lab(text, helpText, extra, valueNode) {
+  const l = el("div", { className: "lab" }, el("span", {}, text, helpText ? help(helpText) : null, extra || null), valueNode || el("span"));
+  return l;
+}
+function range(root, section, key, label, min, max, step, def, fmt, helpText) {
+  const out = el("em", { className: "num" }), saved = el("span", { className: "saved", textContent: "Saved" });
+  const input = el("input", { type: "range", min, max, step, value: iv(section, key, def) });
+  const sync = () => out.textContent = fmt(input.value); sync();
+  input.oninput = () => { sync(); save(root, section, key, input.value, saved); };
+  return el("div", { className: "fld" }, lab(label, helpText, saved, out), input);
+}
+function choice(root, section, key, label, options, def, helpText) {
+  const saved = el("span", { className: "saved", textContent: "Saved" });
+  const sel = el("select"); for (const [v, t] of options) sel.append(el("option", { value: v, textContent: t, selected: String(iv(section, key, def)) === String(v) }));
+  sel.onchange = () => save(root, section, key, sel.value, saved);
+  return el("div", { className: "fld" }, lab(label, helpText, saved), sel);
+}
+function sw(checked, label, onChange) { const b = el("button", { className: "sw", type: "button" }); b.setAttribute("role", "switch"); b.setAttribute("aria-label", label); b.setAttribute("aria-checked", String(checked)); b.onclick = () => { const v = b.getAttribute("aria-checked") !== "true"; b.setAttribute("aria-checked", String(v)); onChange(v); }; return b; }
+function toggle(root, section, key, label, def, helpText) {
+  const saved = el("span", { className: "saved", textContent: "Saved" });
+  const s = sw(String(iv(section, key, def)) === "1", label, v => save(root, section, key, v ? 1 : 0, saved));
+  return el("div", { className: "check" }, el("span", { className: "grow" }, label, helpText ? help(helpText) : null, saved), s);
+}
+
+function radioPanel(b) {
+  for (const s of ["Card", "Spatial", "Source", "Experimental"]) ini[s] ??= {};
+  const root = b.root, wrap = el("div", { className: "cols", style: b.kind === "frontier" ? "margin-top:16px" : "" });
+  const left = el("div"), right = el("div");
+  const stage = el("div", { className: "stage" });
+  const card = tip(el("div", { className: "pcard" }, el("div", { className: "cv" }), el("div", { className: "tx" }, el("i"), el("i"), el("u"))), "Drag to move the card. Arrow keys nudge it by 1%.");
+  stage.append(card);
+  const place = () => {
+    const W = stage.clientWidth, H = stage.clientHeight, s = (H / 1080) * (Number(iv("Card", "Size", 100)) / 100);
+    const cw = 380 * s, ch = 112 * s, m = 28 * s, pos = Number(iv("Card", "Position", 0));
+    const [bx, by] = [[W - m - cw, m], [m, m], [(W - cw) / 2, m], [W - m - cw, H - m - ch], [m, H - m - ch], [(W - cw) / 2, H - m - ch]][pos] || [0, 0];
+    Object.assign(card.style, { width: cw + "px", height: ch + "px", left: bx + W * Number(iv("Card", "MoveRight", 0)) / 100 + "px", top: by + H * Number(iv("Card", "MoveDown", 0)) / 100 + "px", opacity: Number(iv("Card", "Opacity", 100)) / 100 });
+    card._base = [bx, by];
+  };
+  new ResizeObserver(place).observe(stage);
+  let drag = null;
+  card.onpointerdown = e => { card.setPointerCapture(e.pointerId); drag = { dx: e.clientX - card.offsetLeft, dy: e.clientY - card.offsetTop }; };
+  card.onpointermove = e => {
+    if (!drag) return;
+    const W = stage.clientWidth, H = stage.clientHeight, [bx, by] = card._base;
+    const mr = Math.max(-50, Math.min(50, Math.round((e.clientX - drag.dx - bx) / W * 100))), md = Math.max(-50, Math.min(50, Math.round((e.clientY - drag.dy - by) / H * 100)));
+    ini.Card.MoveRight = String(mr); ini.Card.MoveDown = String(md); place(); save(root, "Card", "MoveRight", mr); save(root, "Card", "MoveDown", md);
+  };
+  card.onpointerup = () => { drag = null; }; card.tabIndex = 0;
+  card.onkeydown = e => { const d = { ArrowLeft: ["MoveRight", -1], ArrowRight: ["MoveRight", 1], ArrowUp: ["MoveDown", -1], ArrowDown: ["MoveDown", 1] }[e.key]; if (!d) return; e.preventDefault();
+    const v = Math.max(-50, Math.min(50, Number(iv("Card", d[0], 0)) + d[1])); ini.Card[d[0]] = String(v); place(); save(root, "Card", d[0], v); };
+  const c1 = el("div", { className: "card-s" }, el("div", { className: "t1", textContent: "Player card" }), el("p", { className: "t2", textContent: "Shows the song while you drive. It appears for a few seconds after each change, so you can see where it sits." }),
+    el("div", { style: "margin-top:14px" }, stage), el("div", { className: "hint", textContent: "This is a 16:9 screen. The card in the game lands in the same place at any resolution." }));
+  const grid = el("div", { className: "corners" });
+  for (const [p, label] of [[1, "Top left"], [2, "Top centre"], [0, "Top right"], [4, "Bottom left"], [5, "Bottom centre"], [3, "Bottom right"]]) {
+    const btn = tip(el("button"), label); btn.setAttribute("aria-label", label); btn.setAttribute("aria-pressed", String(Number(iv("Card", "Position", 0)) === p));
+    btn.onclick = () => { ini.Card.Position = String(p); ini.Card.MoveRight = "0"; ini.Card.MoveDown = "0"; for (const [k, v] of [["Position", p], ["MoveRight", 0], ["MoveDown", 0]]) save(root, "Card", k, v); place(); grid.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === btn))); };
+    grid.append(btn);
+  }
+  const live = (key, label, min, max, def, h) => { const f = range(root, "Card", key, label, min, max, 1, def, v => v + "%", h); f.querySelector("input").addEventListener("input", e => { ini.Card[key] = e.target.value; place(); }); return f; };
+  const c2 = el("div", { className: "card-s" }, el("div", { className: "fld" }, lab("Corner", "Where the card starts. Dragging then moves it from there."), grid),
+    live("Size", "Size", 50, 200, 100, "Scales the whole card."), live("Opacity", "Opacity", 20, 100, 100, "How see-through the card is."),
+    choice(root, "Card", "Show", "When it shows", [[0, "Never"], [1, "A few seconds after a change"], [2, "While the station plays"], [3, "Always in a car"], [4, "Always"]], 1, "A change is play, pause, skip, volume or a new song."),
+    toggle(root, "Card", "Buttons", "Controller shortcuts", 1, "Hold the right stick in, then d-pad up plays or pauses, right skips, left goes back, down changes volume."),
+    toggle(root, "Card", "Keys", "Keyboard shortcuts", 1, "Ctrl+Alt with Space, the arrows. Only in a car."));
+  left.append(c1, c2);
+
+  const mode = iv("Source", "Mode", "app"), seg = el("div", { className: "seg" });
+  const folder = el("div", { hidden: mode !== "folder", style: "margin-top:16px" });
+  for (const [v, t, h] of [["app", "An app", "Plays whatever the Spotify app (or another app you send to the silent output) is playing."], ["folder", "A music folder", "Plays the audio files in a folder you choose, with their titles and cover art."]]) {
+    const btn = tip(el("button", { textContent: t }), h); btn.setAttribute("aria-pressed", String(mode === v));
+    btn.onclick = () => { save(root, "Source", "Mode", v); ini.Source.Mode = v; seg.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === btn))); folder.hidden = v !== "folder"; };
+    seg.append(btn);
+  }
+  const fbox = el("input", { type: "text", className: "num", value: iv("Source", "Folder", ""), placeholder: "D:\\Music\\Driving" });
+  fbox.onchange = () => save(root, "Source", "Folder", fbox.value);
+  const fpick = tip(el("button", { className: "btn", textContent: "Browse" }), "Choose the folder. It is saved as soon as you pick it.");
+  fpick.onclick = async () => { const { path } = await api("/api/pick", { title: "Music folder" }); if (path) { fbox.value = path; save(root, "Source", "Folder", path); } };
+  folder.append(el("div", { className: "row" }, el("div", { className: "grow" }, fbox), fpick), toggle(root, "Source", "Shuffle", "Shuffle", 1), toggle(root, "Source", "Subfolders", "Include subfolders", 1));
+  const s1 = el("div", { className: "card-s" }, el("div", { className: "t1", textContent: "What plays" }), el("div", { style: "margin-top:14px" }, seg), folder,
+    el("p", { className: "t2", textContent: "Restart the game after switching between an app and a folder." }));
+  const s2 = el("div", { className: "card-s" }, el("div", { className: "t1", textContent: "Sound" }),
+    range(root, "Spatial", "RadioVolume", "Radio volume", 0, 1, 0.05, 1, v => Math.round(v * 100) + "%", "Changes while you play."),
+    range(root, "Spatial", "InteriorVolume", "In the car", 0, 2, 0.05, 0.85, v => Number(v).toFixed(2), "Read at game start."),
+    range(root, "Spatial", "ExteriorVolume", "Outside the car", 0, 2, 0.05, 0.7, v => Number(v).toFixed(2), "Read at game start."),
+    range(root, "Spatial", "MaxDistance", "Range outside", 5, 80, 1, 35, v => v + " m", "How far from the car you still hear it. Read at game start."),
+    range(root, "Spatial", "ExteriorCutoffHz", "Muffling outside", 800, 8000, 100, 2300, v => v + " Hz", "Lower is more muffled. Read at game start."),
+    el("p", { className: "t2", textContent: "Only radio volume changes live. Restart the game for the others." }));
+  const s3 = el("div", { className: "card-s" }, el("div", { className: "t1", textContent: "Experimental" }),
+    toggle(root, "Experimental", "GameSound", "Game sound", 0, "Plays through the game's own audio engine, so walls and distance work like the stock stations. Falls back to the normal mixer when it cannot find a song."),
+    el("p", { className: "t2 warn", textContent: "Restart the game after changing this." }));
+  right.append(s1, s2, s3);
+  wrap.append(left, right); requestAnimationFrame(place); return wrap;
+}
+
+/* larp frontier's Custom Radio */
+async function customPanel(b) {
+  const c = await api("/api/custom?root=" + encodeURIComponent(b.root)), root = b.root, box = el("div", { className: "card-s" });
+  const seg = el("div", { className: "seg" });
+  const which = c.on ? "custom" : (b.installed ? "larp" : "none");
+  for (const [v, t, h] of [["larp", "Larp Radio", "Spotify or a music folder, mixed in 3D from the car."], ["custom", "Custom Radio", "kunaiss's station that ships with larp frontier: your music, YouTube links and Spotify."], ["none", "Neither", "No added station."]]) {
+    const btn = tip(el("button", { textContent: t }), h); btn.setAttribute("aria-pressed", String(which === v));
+    btn.onclick = async () => { if (v === "larp" && !b.installed) { tab = "install"; await renderPage(); return; } await api("/api/custom/station", { root, which: v }); await refresh(true); };
+    seg.append(btn);
+  }
+  box.append(el("div", { className: "t1", textContent: "Radio station on this build" }), el("p", { className: "t2", textContent: "Both take over a radio station, so only one runs. Restart the game after changing." }), el("div", { style: "margin-top:14px" }, seg));
+  if (!c.on) return box;
+  const get = k => (new RegExp("^" + k + "=(.*)$", "m").exec(c.ini) || [])[1] ?? "";
+  if (!c.present) { box.append(el("p", { className: "t2", textContent: "Start the game once with Custom Radio on. It writes its settings file at the first start, and they show up here." })); return box; }
+  const put = (k, v) => api("/api/custom/ini", { root, key: k, value: v }).catch(e => alert(e.message));
+  const simple = (k, label, h) => { const i = el("input", { type: "text", value: get(k) }); i.onchange = () => put(k, i.value); return el("div", { className: "fld" }, lab(label, h), i); };
+  const slider = (k, label, min, max, step, fmt, h) => { const out = el("em", { className: "num" }), i = el("input", { type: "range", min, max, step, value: get(k) || min }); const s = () => out.textContent = fmt(i.value); s(); i.oninput = () => { s(); clearTimeout(i._t); i._t = setTimeout(() => put(k, i.value), 150); }; return el("div", { className: "fld" }, lab(label, h, null, out), i); };
+  const colA = el("div"), colB = el("div");
+  colA.append(simple("station_name", "Station name", "Shown on the radio wheel."), slider("volume", "Volume", 0, 100, 1, v => v + "%", "Custom Radio's own volume."),
+    slider("music_boost", "Boost through the game", 0, 12, 1, v => v + " dB", "The game plays radio quieter than the plugin's own player."),
+    slider("bar_x", "Progress bar, across", 0, 1, 0.005, v => Number(v).toFixed(3), "Position as a fraction of the game window."), slider("bar_y", "Progress bar, down", 0, 1, 0.005, v => Number(v).toFixed(3)),
+    slider("bar_width", "Progress bar, width", 0.05, 0.4, 0.005, v => Number(v).toFixed(3)), simple("bar_color", "Bar colour", "RRGGBB, or RRGGBBAA with transparency."));
+  const pick = tip(el("button", { className: "btn", textContent: "Choose a music folder" }), "Links the plugin's music folder to the one you pick. Your files are not copied.");
+  pick.onclick = async () => { const { path } = await api("/api/pick", { title: "Music folder" }); if (!path) return; try { await api("/api/custom/music", { root, folder: path }); await refresh(true); } catch (e) { alert(e.message); } };
+  const yt = el("textarea", { value: c.youtube, placeholder: "One YouTube or YouTube Music link per line" }); let t; yt.oninput = () => { clearTimeout(t); t = setTimeout(() => api("/api/custom/youtube", { root, text: yt.value }), 400); };
+  colB.append(el("div", { className: "t1", textContent: "Music folder" }), el("p", { className: "t2", textContent: c.link ? "Playing: " + c.link : "No folder chosen. It plays what is in bin\\vise\\plugins\\gta6-custom-radio\\music." }), el("div", { style: "margin-top:12px" }, pick),
+    el("div", { className: "t1", style: "margin-top:24px", textContent: "YouTube links" }), el("div", { style: "margin-top:10px" }, yt));
+  box.append(el("div", { className: "cols", style: "margin-top:22px;gap:32px" }, colA, colB), el("p", { className: "t2 warn", textContent: "Custom Radio reads its settings, music folder and links once at game start. Restart the game to apply." }));
+  return box;
+}
+
+const hash = decodeURIComponent(location.hash.slice(1)).split("|");
+if (hash[0] === "tune") tab = "tune";
+refresh(false, hash[1]).catch(e => { $("#page").textContent = e.message; });
+</script>
+</body>
+</html>
