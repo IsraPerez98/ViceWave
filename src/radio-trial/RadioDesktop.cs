@@ -53,7 +53,38 @@ internal static class RadioDesktop {
         view.Write(16,sequence+2);
     }
 
+    // [AudioRouting] SourceApp from SpotifyRadio.ini: blank = any app (never the game), else one exe name.
+    static string sourceApp;
+    static string SourceApp() {
+        if(sourceApp!=null)return sourceApp;
+        sourceApp="";
+        try {
+            string file=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"SpotifyRadio.ini");
+            bool section=false;
+            foreach(var raw in File.ReadAllLines(file)) {
+                var line=raw.Trim();
+                if(line.StartsWith("["))section=String.Equals(line,"[AudioRouting]",StringComparison.OrdinalIgnoreCase);
+                else if(section&&line.StartsWith("SourceApp=",StringComparison.OrdinalIgnoreCase))sourceApp=line.Substring(10).Trim();
+            }
+        } catch(Exception) {}
+        return sourceApp;
+    }
+    static bool GameSource(string id) {
+        var low=(id??"").ToLowerInvariant();
+        return low.Contains("larp")||low.Contains("vodka")||low.Contains("game_scarlett")||low.Contains("victory")||low.Contains("darner");
+    }
+    static bool AppSource(string id) {
+        if(String.IsNullOrWhiteSpace(id)||GameSource(id))return false;
+        string want=SourceApp();
+        if(want.Length==0)return true;
+        if(want.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)&&String.Equals(want,"Spotify.exe",StringComparison.OrdinalIgnoreCase))
+            return SpotifyMetadataSource(id);
+        string bare=want.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)?want.Substring(0,want.Length-4):want;
+        return id.IndexOf(bare,StringComparison.OrdinalIgnoreCase)>=0;
+    }
+
     static bool Spotify(GlobalSystemMediaTransportControlsSession session) {
+        if(AppSource(session.SourceAppUserModelId)&&SourceApp().Length==0)return true;
         string id=session.SourceAppUserModelId;
         return String.Equals(id,"Spotify",StringComparison.OrdinalIgnoreCase) ||
                String.Equals(id,"Spotify.exe",StringComparison.OrdinalIgnoreCase) ||
@@ -198,8 +229,8 @@ internal static class RadioDesktop {
                             int focus=Interlocked.Exchange(ref currentEvents,0);
                             var current=manager.GetCurrentSession();
                             var available=manager.GetSessions();
-                            var candidates=available.Where(item=>SpotifyMetadataSource(item.SourceAppUserModelId)).ToList();
-                            if(current!=null&&SpotifyMetadataSource(current.SourceAppUserModelId)&&!candidates.Contains(current))
+                            var candidates=available.Where(item=>AppSource(item.SourceAppUserModelId)).ToList();
+                            if(current!=null&&AppSource(current.SourceAppUserModelId)&&!candidates.Contains(current))
                                 candidates.Add(current);
                             var session=candidates.OrderByDescending(item=>SessionPriority(item,current))
                                 .ThenByDescending(SessionUpdated).ThenByDescending(item=>Object.Equals(item,observed))

@@ -482,8 +482,8 @@ void trial() {
             const bool active = gain.left > 0 || gain.right > 0;
             InterlockedExchange(&bridge->active, active ? 1 : 0);
             InterlockedExchange64(&bridge->tick, static_cast<LONG64>(GetTickCount64()));
-            if (active) showNowPlaying(*bridge, displayedSequence);
-            else if (!selected) displayedSequence = 0;
+            // The track notice is left to the Spotify Radio Kerosene addon's player card.
+            if (!selected) displayedSequence = 0;
         }
         if (selected && !wasSelected) {
             logLine("[RadioTrial] Confirmed selection: spotify_radio.");
@@ -497,10 +497,13 @@ void trial() {
 }
 }
 
+void startPlayerCard(HMODULE module);  // src/player-card/card.cpp
+
 BOOL WINAPI DllMain(HINSTANCE module, DWORD reason, void*) {
     if (reason == DLL_PROCESS_ATTACH) {
         radioModule = module;
         scriptRegister(module, trial);
+        startPlayerCard(module);
     }
     return TRUE;
 }

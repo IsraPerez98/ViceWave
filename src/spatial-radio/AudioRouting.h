@@ -1,5 +1,9 @@
 #pragma once
 #include <endpointvolume.h>
+#include <string>
+
+// [AudioRouting] SourceApp: blank = any app on the silent output (never the game), or one exe name such as
+// Spotify.exe. Declared in SpatialAudio.cpp (g_sourceApp), set at start.
 #include <roapi.h>
 #include <string>
 #include <tlhelp32.h>
@@ -106,7 +110,7 @@ public:
             if (FAILED(collection->Item(i, &device))) return state;
             auto id = endpointId(*device.Get());
             if (id.empty()) return state;
-            const auto session = spotifySession(device.Get(), state.scanError);
+            auto session = spotifySession(device.Get(), state.scanError);
             if (session == 0xffffffff) {
                 if (SUCCEEDED(state.scanError)) state.scanError = HRESULT_FROM_WIN32(ERROR_MORE_DATA);
                 return state;
@@ -120,6 +124,7 @@ public:
                 if (firstSafe.empty() || id < firstSafe) firstSafe = id;
                 if (session) state.sink = id;
             }
+            if (session && g_sourceApp.empty() && !alternative) session = 0;  // any app: only the silent output
             if (session) sessions.emplace_back(std::move(id), session);
         }
         if (state.sink.empty()) state.sink = firstSafe;

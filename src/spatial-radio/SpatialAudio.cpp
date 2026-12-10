@@ -116,14 +116,30 @@ bool checkMutedCapture(IAudioClient* capture, IMMDeviceEnumerator* devices, cons
     return audibleCapture;
 }
 
-DWORD spotifyParent(DWORD first, DWORD second) {
+// [AudioRouting] SourceApp: blank = any app on the silent output, or one exe name. Read at start.
+std::wstring g_sourceApp;
+
+// The game and this mod are never a source.
+bool excludedSource(const wchar_t* exe) {
+    const wchar_t* never[] = {L"larp", L"vodka", L"game_scarlett", L"victory", L"darner", L"audiodg",
+                              L"SpotifySpatialAudio", L"SpotifyRadioMetadata"};
+    for (const wchar_t* prefix : never)
+        if (_wcsnicmp(exe, prefix, wcslen(prefix)) == 0) return true;
+    return false;
+}
+bool sourceMatches(const wchar_t* exe) {
+    if (excludedSource(exe)) return false;
+    return g_sourceApp.empty() || _wcsicmp(exe, g_sourceApp.c_str()) == 0;
+}
+
+DWORD spotifyParent(DWORD first, DWORD second, const wchar_t* exe) {
     const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snapshot == INVALID_HANDLE_VALUE) return 0;
     std::vector<std::pair<DWORD, DWORD>> parents;
     PROCESSENTRY32W process{};
     process.dwSize = sizeof(process);
     for (BOOL more = Process32FirstW(snapshot, &process); more; more = Process32NextW(snapshot, &process)) {
-        if (!_wcsicmp(process.szExeFile, L"Spotify.exe")) {
+        if (!_wcsicmp(process.szExeFile, exe)) {
             parents.emplace_back(process.th32ProcessID, process.th32ParentProcessID);
         }
     }
@@ -157,6 +173,7 @@ DWORD spotifySession(IMMDevice* endpoint, HRESULT& failure) {
     failure = sessions->GetCount(&count);
     if (FAILED(failure)) return 0xffffffff;
     DWORD result = 0;
+    wchar_t resultExe[MAX_PATH]{};
     for (int i = 0; i < count; ++i) {
         ComPtr<IAudioSessionControl> session;
         ComPtr<IAudioSessionControl2> process;
@@ -172,9 +189,14 @@ DWORD spotifySession(IMMDevice* endpoint, HRESULT& failure) {
         CloseHandle(handle);
         if (!found) continue;
         const wchar_t* slash = wcsrchr(path, L'\\');
-        if (slash && _wcsicmp(slash + 1, L"Spotify.exe") == 0) {
-            result = result && result != pid ? spotifyParent(result, pid) : pid;
-            if (!result) return 0xffffffff;
+        const wchar_t* exe = slash ? slash + 1 : path;
+        if (sourceMatches(exe)) {
+            if (!result) { result = pid; wcscpy_s(resultExe, exe); }
+            else if (result != pid) {
+                if (_wcsicmp(resultExe, exe) != 0) return 0xffffffff;  // two different apps: not one clear source
+                result = spotifyParent(result, pid, exe);
+                if (!result) return 0xffffffff;
+            }
         }
     }
     return result;
@@ -339,6 +361,21 @@ int checkSpotifyRoute(AudioRouting& routing, SpatialBridge* spatial, HANDLE game
             const auto scanUs = lastRouteUs.exchange(0, std::memory_order_relaxed);
             diagnostics.count.maxRouteUs = (std::max)(diagnostics.count.maxRouteUs, scanUs);
             diagnostics.report();
+            if (spatial) {  // RadioVolume can change while playing: the player card's volume control writes it
+                static ULONGLONG nextCheck = 0;
+                static FILETIME seen{};
+                const ULONGLONG now = GetTickCount64();
+                if (now >= nextCheck) {
+                    nextCheck = now + 400;
+                    const auto file = moduleDirectory(nullptr) + L"SpotifyRadio.ini";
+                    WIN32_FILE_ATTRIBUTE_DATA attributes{};
+                    if (GetFileAttributesExW(file.c_str(), GetFileExInfoStandard, &attributes) &&
+                        CompareFileTime(&attributes.ftLastWriteTime, &seen) != 0) {
+                        seen = attributes.ftLastWriteTime;
+                        processor.setRadioVolume(spotify_radio::SpatialSettings::load().radioVolume);
+                    }
+                }
+            }
             const bool powerOff = spatial &&
                 (InterlockedCompareExchange(&spatial->mode, 0, 0) & receiverOffMode) != 0;
             if (powerOff != receiverMuted) {
@@ -474,6 +511,12 @@ int main(int argc, char** argv) {
     }
     if (FAILED(RoInitialize(RO_INIT_MULTITHREADED))) return 1;
     const auto ini = directory + L"SpotifyRadio.ini";
+    {
+        wchar_t source[MAX_PATH]{};
+        GetPrivateProfileStringW(L"AudioRouting", L"SourceApp", L"", source, MAX_PATH, ini.c_str());
+        g_sourceApp = source;
+        while (!g_sourceApp.empty() && (g_sourceApp.back() == L' ' || g_sourceApp.back() == L'\t')) g_sourceApp.pop_back();
+    }
     if (argc == 2 && std::string_view(argv[1]) == "--probe-mixer") {
         ComPtr<IMMDeviceEnumerator> devices;
         ComPtr<IAudioClient> capture;
