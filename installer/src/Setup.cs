@@ -158,7 +158,7 @@ sealed class Setup : Form
 
     public Setup()
     {
-        Text = "Larp Radio Setup";
+        Text = "Larp Radio Setup"; try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(840, 720);

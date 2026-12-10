@@ -77,6 +77,7 @@ Replace-Exact @'
 Replace-Exact "        prepareName(targets[0].gameFile," "        console.log('@stage:resources');`n        prepareName(targets[0].gameFile,"
 Replace-Exact "    const staging = fs.mkdtempSync(" "    console.log('@stage:files');`n    const staging = fs.mkdtempSync("
 Replace-Exact "        const held = fs.mkdtempSync(" "        console.log('@stage:restore');`n        const held = fs.mkdtempSync("
+Replace-Exact '/^(?:larp(?!gpufixer$)\S*|' '/^(?:larp(?!gpufixer$|radio)\S*|'
 Replace-Exact "'Installed. Launch Spotify desktop and LARP to test the mod.'" "'Installed Larp Radio. Set up audio, then launch LARP.'"
 [IO.File]::WriteAllText($file,$text)
 
