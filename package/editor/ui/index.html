@@ -107,6 +107,11 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px;
 #tip { position: fixed; z-index: 60; max-width: 290px; padding: 8px 12px; border-radius: 8px; background: var(--surface2); color: var(--muted); font-size: 12px; line-height: 1.6; box-shadow: 0 10px 30px #0008, inset 0 0 0 1px var(--line2); pointer-events: none; opacity: 0; transition: opacity .12s; }
 #tip.show { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+.tight .card-s { padding: 16px 18px; margin-top: 0; }
+.tight .card-s + .card-s { margin-top: 12px; }
+.tight .fld { margin-top: 12px; }
+.tight .check { padding: 6px 0; }
+body { overflow-y: auto; }
 </style>
 </head>
 <body>
@@ -260,65 +265,75 @@ function toggle(root, section, key, label, def, helpText) {
 
 function radioPanel(b) {
   for (const s of ["Card", "Spatial", "Source", "Experimental"]) ini[s] ??= {};
-  const root = b.root, wrap = el("div", { className: "cols", style: b.kind === "frontier" ? "margin-top:16px" : "" });
+  const root = b.root, wrap = el("div", { className: "cols tight", style: b.kind === "frontier" ? "margin-top:16px" : "" });
   const left = el("div"), right = el("div");
   const stage = el("div", { className: "stage" });
-  const card = tip(el("div", { className: "pcard" }, el("div", { className: "cv" }), el("div", { className: "tx" }, el("i"), el("i"), el("u"))), "Drag to move the card. Arrow keys nudge it by 1%.");
+  const card = tip(el("div", { className: "pcard" }, el("div", { className: "cv" }), el("div", { className: "tx" }, el("i"), el("i"), el("u"))), "Drag the card, or use the arrow keys: 0.1% a step, 1% with Shift.");
   stage.append(card);
-  const place = () => {
-    const W = stage.clientWidth, H = stage.clientHeight, s = (H / 1080) * (Number(iv("Card", "Size", 100)) / 100);
-    const cw = 380 * s, ch = 112 * s, m = 28 * s, pos = Number(iv("Card", "Position", 0));
+  const num = (k, d) => { const v = parseFloat(iv("Card", k, d)); return isFinite(v) ? v : d; };
+  const dims = () => { const W = stage.clientWidth, H = stage.clientHeight, s = (H / 1080) * (num("Size", 100) / 100); return { W, H, s, cw: 380 * s, ch: 112 * s, m: 28 * s }; };
+  // The card's spot is X and Y: its top-left corner in percent of the screen. Older files only have Position and Move,
+  // so those are turned into X and Y the first time.
+  const spot = () => {
+    const ex = parseFloat(ini.Card.X), ey = parseFloat(ini.Card.Y);
+    if (isFinite(ex) && isFinite(ey)) return [ex, ey];
+    const { W, H, cw, ch, m } = dims(), pos = Number(iv("Card", "Position", 0));
     const [bx, by] = [[W - m - cw, m], [m, m], [(W - cw) / 2, m], [W - m - cw, H - m - ch], [m, H - m - ch], [(W - cw) / 2, H - m - ch]][pos] || [0, 0];
-    Object.assign(card.style, { width: cw + "px", height: ch + "px", left: bx + W * Number(iv("Card", "MoveRight", 0)) / 100 + "px", top: by + H * Number(iv("Card", "MoveDown", 0)) / 100 + "px", opacity: Number(iv("Card", "Opacity", 100)) / 100 });
-    card._base = [bx, by];
+    return [(bx + W * num("MoveRight", 0) / 100) / W * 100, (by + H * num("MoveDown", 0) / 100) / H * 100];
+  };
+  const fmt = v => (Math.round(v * 100) / 100).toString();
+  const xyIn = {};
+  const place = () => {
+    const { W, H, cw, ch } = dims(), [x, y] = spot();
+    Object.assign(card.style, { width: cw + "px", height: ch + "px", left: Math.min(W - cw, W * x / 100) + "px", top: Math.min(H - ch, H * y / 100) + "px", opacity: num("Opacity", 100) / 100 });
   };
   new ResizeObserver(place).observe(stage);
+  const syncXY = () => { const [x, y] = spot(); for (const [k, v] of [["X", x], ["Y", y], ["Size", num("Size", 100)]]) if (xyIn[k] && document.activeElement !== xyIn[k]) xyIn[k].value = fmt(v); };
+  const savedFlag = el("span", { className: "saved", textContent: "Saved" });
+  const setSpot = (x, y) => {
+    const { W, H, cw, ch, m } = dims();
+    x = Math.max(0, Math.min(100 - cw / W * 100, x)); y = Math.max(0, Math.min(100 - ch / H * 100, y));
+    x = Math.round(x * 100) / 100; y = Math.round(y * 100) / 100;
+    ini.Card.X = String(x); ini.Card.Y = String(y);
+    // Older plugin builds do not know X and Y; Position 1 plus a whole-percent nudge puts them near the same place.
+    const mr = Math.max(-50, Math.min(50, Math.round(x - m / W * 100))), md = Math.max(-50, Math.min(50, Math.round(y - m / H * 100)));
+    ini.Card.Position = "1"; ini.Card.MoveRight = String(mr); ini.Card.MoveDown = String(md);
+    place(); syncXY();
+    for (const [k, v] of [["X", x], ["Y", y], ["Position", 1], ["MoveRight", mr], ["MoveDown", md]]) save(root, "Card", k, v, savedFlag);
+  };
   let drag = null;
   card.onpointerdown = e => { card.setPointerCapture(e.pointerId); const r = stage.getBoundingClientRect(); drag = { dx: e.clientX - r.left - card.offsetLeft, dy: e.clientY - r.top - card.offsetTop }; };
-  card.onpointermove = e => {
-    if (!drag) return;
-    const W = stage.clientWidth, H = stage.clientHeight, [bx, by] = card._base;
-    const r = stage.getBoundingClientRect();
-    const mr = Math.max(-50, Math.min(50, Math.round((e.clientX - r.left - drag.dx - bx) / W * 100))), md = Math.max(-50, Math.min(50, Math.round((e.clientY - r.top - drag.dy - by) / H * 100)));
-    ini.Card.MoveRight = String(mr); ini.Card.MoveDown = String(md); place(); syncXY(); save(root, "Card", "MoveRight", mr); save(root, "Card", "MoveDown", md);
-  };
+  card.onpointermove = e => { if (!drag) return; const r = stage.getBoundingClientRect(), { W, H } = dims(); setSpot((e.clientX - r.left - drag.dx) / W * 100, (e.clientY - r.top - drag.dy) / H * 100); };
   card.onpointerup = () => { drag = null; }; card.tabIndex = 0;
-  card.onkeydown = e => { const d = { ArrowLeft: ["MoveRight", -1], ArrowRight: ["MoveRight", 1], ArrowUp: ["MoveDown", -1], ArrowDown: ["MoveDown", 1] }[e.key]; if (!d) return; e.preventDefault();
-    const v = Math.max(-50, Math.min(50, Number(iv("Card", d[0], 0)) + d[1])); ini.Card[d[0]] = String(v); place(); syncXY(); save(root, "Card", d[0], v); };
-  const c1 = el("div", { className: "card-s" }, el("div", { className: "t1", textContent: "Player card" }), el("p", { className: "t2", textContent: "Shows the song while you drive. It appears for a few seconds after each change, so you can see where it sits." }),
-    el("div", { style: "margin-top:14px" }, stage), el("div", { className: "hint", textContent: "This is a 16:9 screen. The card in the game lands in the same place at any resolution." }));
-  const grid = el("div", { className: "corners" });
-  for (const [p, label] of [[1, "Top left"], [2, "Top centre"], [0, "Top right"], [4, "Bottom left"], [5, "Bottom centre"], [3, "Bottom right"]]) {
-    const btn = tip(el("button"), label); btn.setAttribute("aria-label", label); btn.setAttribute("aria-pressed", String(Number(iv("Card", "Position", 0)) === p));
-    btn.onclick = () => { ini.Card.Position = String(p); ini.Card.MoveRight = "0"; ini.Card.MoveDown = "0"; for (const [k, v] of [["Position", p], ["MoveRight", 0], ["MoveDown", 0]]) save(root, "Card", k, v); place(); syncXY(); grid.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === btn))); };
-    grid.append(btn);
-  }
-  const xyIn = {};
-  const syncXY = () => { for (const k of ["MoveRight", "MoveDown", "Size"]) if (xyIn[k] && document.activeElement !== xyIn[k]) xyIn[k].value = iv("Card", k, k === "Size" ? 100 : 0); };
-  const axis = (key, letter, min, max, def, h) => {
-    const saved = el("span", { className: "saved", textContent: "Saved" });
-    const i = el("input", { type: "number", className: "num", min, max, step: 1, value: iv("Card", key, def) });
-    i.oninput = () => { if (i.value === "" || isNaN(Number(i.value))) return; const v = Math.max(min, Math.min(max, Math.round(Number(i.value)))); ini.Card[key] = String(v); place(); save(root, "Card", key, v, saved); };
-    i.onblur = () => { i.value = iv("Card", key, def); };
+  card.onkeydown = e => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d) return; e.preventDefault(); const st = e.shiftKey ? 1 : 0.1, [x, y] = spot(); setSpot(x + d[0] * st, y + d[1] * st); };
+
+  const field = (key, label, min, max, step, h, onSet) => {
+    const i = el("input", { type: "number", className: "num", min, max, step, value: "" });
+    i.oninput = () => { const v = parseFloat(i.value); if (!isFinite(v)) return; onSet(Math.max(min, Math.min(max, v))); };
+    i.onblur = () => syncXY();
     xyIn[key] = i;
-    return el("div", { className: "fld", style: "margin:0" }, el("div", { className: "lab" }, el("span", {}, letter, help(h), saved)), i);
+    return el("div", { className: "fld", style: "margin:0" }, el("div", { className: "lab" }, el("span", {}, label, help(h))), i);
   };
-  const xyz = el("div", { style: "display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:6px" },
-    axis("MoveRight", "X", -50, 50, 0, "Across, in percent of the screen from the corner. Minus is left, plus is right."),
-    axis("MoveDown", "Y", -50, 50, 0, "Down, in percent of the screen from the corner. Minus is up, plus is down."),
-    axis("Size", "Size", 50, 200, 100, "Size in percent."));
-  const live = (key, label, min, max, def, h) => { const f = range(root, "Card", key, label, min, max, 1, def, v => v + "%", h); f.querySelector("input").addEventListener("input", e => { ini.Card[key] = e.target.value; place(); }); return f; };
-  const c2 = el("div", { className: "card-s" }, el("div", { className: "fld" }, lab("Corner", "Where the card starts. X and Y move it from there."), grid), xyz,
-    live("Opacity", "Opacity", 20, 100, 100, "How see-through the card is."),
-    choice(root, "Card", "Show", "When it shows", [[0, "Never"], [1, "A few seconds after a change"], [2, "While the station plays"], [3, "Always in a car"], [4, "Always"]], 1, "A change is play, pause, skip, volume or a new song."),
+  const fx = field("X", "X", 0, 100, 0.1, "Distance of the card's left edge from the left of the screen, in percent.", v => { const [, y] = spot(); setSpot(v, y); });
+  const fy = field("Y", "Y", 0, 100, 0.1, "Distance of the card's top edge from the top of the screen, in percent.", v => { const [x] = spot(); setSpot(x, v); });
+  const fs = field("Size", "Size", 50, 200, 1, "Size in percent.", v => { ini.Card.Size = String(Math.round(v)); place(); save(root, "Card", "Size", Math.round(v), savedFlag); const [x, y] = spot(); setSpot(x, y); });
+  const opIn = el("input", { type: "number", className: "num", min: 20, max: 100, step: 1, value: iv("Card", "Opacity", 100) });
+  opIn.oninput = () => { const v = parseFloat(opIn.value); if (!isFinite(v)) return; const c = Math.max(20, Math.min(100, Math.round(v))); ini.Card.Opacity = String(c); place(); save(root, "Card", "Opacity", c, savedFlag); };
+  const fo = el("div", { className: "fld", style: "margin:0" }, el("div", { className: "lab" }, el("span", {}, "Opacity", help("How see-through the card is, 20 to 100."))), opIn);
+  const sel = el("select"); for (const [v, tx] of [[0, "Never"], [1, "A few seconds after a change"], [2, "While the station plays"], [3, "Always in a car"], [4, "Always"]]) sel.append(el("option", { value: v, textContent: tx, selected: String(iv("Card", "Show", 1)) === String(v) }));
+  sel.onchange = () => save(root, "Card", "Show", sel.value, savedFlag);
+  const c1 = el("div", { className: "card-s" }, el("div", { className: "row" }, el("div", { className: "t1 grow", textContent: "Player card" }), savedFlag), el("div", { style: "margin-top:12px" }, stage),
+    el("div", { style: "display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px" }, fx, fy, fs, fo),
+    el("div", { className: "fld" }, lab("When it shows", "A change is play, pause, skip, volume or a new song."), sel),
     toggle(root, "Card", "Buttons", "Controller shortcuts", 1, "Hold the right stick in, then d-pad up plays or pauses, right skips, left goes back, down changes volume."),
-    toggle(root, "Card", "Keys", "Keyboard shortcuts", 1, "Ctrl+Alt with Space, the arrows. Only in a car."));
-  left.append(c1, c2);
+    toggle(root, "Card", "Keys", "Keyboard shortcuts", 1, "Ctrl+Alt with Space and the arrows. Only in a car."));
+  left.append(c1);
+  syncXY(); requestAnimationFrame(() => { place(); syncXY(); });
 
   const mode = iv("Source", "Mode", "app"), seg = el("div", { className: "seg" });
-  const folder = el("div", { hidden: mode !== "folder", style: "margin-top:16px" });
-  for (const [v, t, h] of [["app", "An app", "Plays whatever the Spotify app (or another app you send to the silent output) is playing."], ["folder", "A music folder", "Plays the audio files in a folder you choose, with their titles and cover art."]]) {
-    const btn = tip(el("button", { textContent: t }), h); btn.setAttribute("aria-pressed", String(mode === v));
+  const folder = el("div", { hidden: mode !== "folder", style: "margin-top:14px" });
+  for (const [v, tx, h] of [["app", "An app", "Plays whatever the Spotify app (or another app you send to the silent output) is playing."], ["folder", "A music folder", "Plays the audio files in a folder you choose, with their titles and cover art."]]) {
+    const btn = tip(el("button", { textContent: tx }), h); btn.setAttribute("aria-pressed", String(mode === v));
     btn.onclick = () => { save(root, "Source", "Mode", v); ini.Source.Mode = v; seg.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === btn))); folder.hidden = v !== "folder"; };
     seg.append(btn);
   }
@@ -327,20 +342,17 @@ function radioPanel(b) {
   const fpick = tip(el("button", { className: "btn", textContent: "Browse" }), "Choose the folder. It is saved as soon as you pick it.");
   fpick.onclick = async () => { const { path } = await api("/api/pick", { title: "Music folder" }); if (path) { fbox.value = path; save(root, "Source", "Folder", path); } };
   folder.append(el("div", { className: "row" }, el("div", { className: "grow" }, fbox), fpick), toggle(root, "Source", "Shuffle", "Shuffle", 1), toggle(root, "Source", "Subfolders", "Include subfolders", 1));
-  const s1 = el("div", { className: "card-s" }, el("div", { className: "t1", textContent: "What plays" }), el("div", { style: "margin-top:14px" }, seg), folder,
-    el("p", { className: "t2", textContent: "Restart the game after switching between an app and a folder." }));
+  const s1 = el("div", { className: "card-s" }, el("div", { className: "row" }, el("div", { className: "t1 grow", textContent: "What plays" }), seg), folder);
   const s2 = el("div", { className: "card-s" }, el("div", { className: "t1", textContent: "Sound" }),
     range(root, "Spatial", "RadioVolume", "Radio volume", 0, 1, 0.05, 1, v => Math.round(v * 100) + "%", "Changes while you play."),
     range(root, "Spatial", "InteriorVolume", "In the car", 0, 2, 0.05, 0.85, v => Number(v).toFixed(2), "Read at game start."),
     range(root, "Spatial", "ExteriorVolume", "Outside the car", 0, 2, 0.05, 0.7, v => Number(v).toFixed(2), "Read at game start."),
     range(root, "Spatial", "MaxDistance", "Range outside", 5, 80, 1, 35, v => v + " m", "How far from the car you still hear it. Read at game start."),
     range(root, "Spatial", "ExteriorCutoffHz", "Muffling outside", 800, 8000, 100, 2300, v => v + " Hz", "Lower is more muffled. Read at game start."),
-    el("p", { className: "t2", textContent: "Only radio volume changes live. Restart the game for the others." }));
-  const s3 = el("div", { className: "card-s" }, el("div", { className: "t1", textContent: "Experimental" }),
-    toggle(root, "Experimental", "GameSound", "Game sound", 0, "Plays through the game's own audio engine, so walls and distance work like the stock stations. Falls back to the normal mixer when it cannot find a song."),
-    el("p", { className: "t2 warn", textContent: "Restart the game after changing this." }));
-  right.append(s1, s2, s3);
-  wrap.append(left, right); requestAnimationFrame(place); return wrap;
+    toggle(root, "Experimental", "GameSound", "Game sound (experimental)", 0, "Not working yet: it only logs what the game's audio does. Restart the game after changing."),
+    el("p", { className: "t2", textContent: "Only radio volume and the card change live. Restart the game for the rest." }));
+  right.append(s1, s2);
+  wrap.append(left, right); return wrap;
 }
 
 /* larp frontier's Custom Radio */

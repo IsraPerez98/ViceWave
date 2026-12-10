@@ -23,6 +23,7 @@ struct Settings {
     int position = 0;      // 0 top right, 1 top left, 2 top centre, 3 bottom right, 4 bottom left, 5 bottom centre
     int moveRight = 0;     // percent of the window
     int moveDown = 0;
+    float x = -1, y = -1;  // exact spot: top-left corner of the card in percent of the window; -1 = use Position/Move
     int size = 100;        // percent
     int opacity = 100;     // percent, 20 to 100
     int buttons = 1;       // 1: right stick + d-pad, 0: off
@@ -43,6 +44,15 @@ void readSettings() {
     g_set.position = get(L"Position", 0, 0, 5);
     g_set.moveRight = get(L"MoveRight", 0, -50, 50);
     g_set.moveDown = get(L"MoveDown", 0, -50, 50);
+    auto getf = [](const wchar_t* key) {
+        wchar_t raw[32]{};
+        GetPrivateProfileStringW(L"Card", key, L"", raw, 32, g_ini);
+        wchar_t* end = nullptr;
+        const float v = wcstof(raw, &end);
+        return (end == raw || !(v == v)) ? -1.0f : (v < 0 ? 0.0f : (v > 100 ? 100.0f : v));
+    };
+    g_set.x = getf(L"X");
+    g_set.y = getf(L"Y");
     g_set.size = get(L"Size", 100, 50, 200);
     g_set.opacity = get(L"Opacity", 100, 20, 100);
     g_set.buttons = get(L"Buttons", 1, 0, 1);
@@ -248,8 +258,15 @@ void drawCard() {
         case 4: x = margin;           y = g_H - margin - H; break;
         default: x = (g_W - W) / 2;   y = g_H - margin - H; break;
     }
-    x += g_W * g_set.moveRight / 100.0f;
-    y += g_H * g_set.moveDown / 100.0f;
+    if (g_set.x >= 0 && g_set.y >= 0) {  // exact: X and Y are where the card's top-left corner sits, in percent of the window
+        x = g_W * g_set.x / 100.0f;
+        y = g_H * g_set.y / 100.0f;
+        if (x > g_W - W) x = g_W - W;
+        if (y > g_H - H) y = g_H - H;
+    } else {
+        x += g_W * g_set.moveRight / 100.0f;
+        y += g_H * g_set.moveDown / 100.0f;
+    }
     auto X = [&](float px) { return x + px * s; };
     auto Y = [&](float px) { return y + px * s; };
 
