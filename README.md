@@ -51,6 +51,7 @@ Drag the card on the preview or type its exact X and Y in percent of the window.
 ## Features
 
 - **Station.** A real radio station in the LARP car radio, with the original spatial mix: louder inside, muffled outside, ducked under dialogue, still playing from the car after you get out with the engine running.
+- **World radios and headphones.** On foot, tune a world radio to the station and it plays from where the radio stands, with the outside mix and within `MaxDistance`. It follows the radio's High, Medium and Low volume setting. On the headphones it plays flat stereo at the inside volume while they are on, and stops when you turn them off or take them off. In a car the car's radio decides what you hear.
 - **Any music app.** Spotify, Spotifast, a browser tab, VLC. `SourceApp` takes a list, or leave it blank for any app you send to the silent output.
 - **Folder source.** Set `Mode=folder` in `[Source]`, or choose A music folder in the editor, and the station plays the audio files of a folder (mp3, flac, wav, m4a, aac, wma) through the same mixer, with titles and cover art on the card. Shuffle and Subfolders are optional. No silent output and no other app is needed.
 - **Player card.** Cover, title, artist and progress over a frosted-glass background. Exact X and Y placement, size and opacity, with live updates.
@@ -99,6 +100,8 @@ The shipped default puts the card on the left side, a little below the middle, a
 - Folder source, and `SourceApp` takes a list so any app works, not only Spotify desktop.
 - A VISE build next to the ViceHook build.
 - The station keeps playing outside the car while the engine runs.
+- World radios and the headphones play the station on foot, and a world radio follows its volume setting.
+- The metadata helper also accepts `vodka.exe` as the game executable.
 - Louder default levels.
 - A new station icon, a new installer that finds each build and shares the file patch, and the live editor.
 - The per-track notification inside the radio selector is replaced by the card.
@@ -107,7 +110,7 @@ The shipped default puts the card on the left side, a little below the middle, a
 
 Windows x64 with WASAPI process loopback support (Windows 11 or a recent Windows 10), and LARP with ViceHook or a VISE build, on the same game build as the original. The installer checks the original files and refuses anything else. Tested on LARP 1.3.0 with ViceHook 0.3.2. Other setups may need adjusting. The original documentation, including its known limitations, is kept in [docs/upstream](docs/upstream).
 
-Not tried in a live session yet: the VISE build, the folder source, and whether the card lands exactly where the editor preview shows it. If the card sits somewhere else, open an issue and include the lines starting with `Card at` from the log.
+World radios, the headphones and the world radio volume were tried in vodka 0.5.0 with ViceHook 0.3.2 on game build 1.0.2.1, not on LARP. Not tried in a live session yet: the VISE build, the folder source, and whether the card lands exactly where the editor preview shows it. If the card sits somewhere else, open an issue and include the lines starting with `Card at` from the log.
 
 ## Build
 
