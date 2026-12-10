@@ -75,16 +75,23 @@ internal static class RadioDesktop {
     }
     static bool AppSource(string id) {
         if(String.IsNullOrWhiteSpace(id)||GameSource(id))return false;
-        string want=SourceApp();
-        if(want.Length==0)return true;
-        if(want.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)&&String.Equals(want,"Spotify.exe",StringComparison.OrdinalIgnoreCase))
-            return SpotifyMetadataSource(id);
-        string bare=want.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)?want.Substring(0,want.Length-4):want;
-        return id.IndexOf(bare,StringComparison.OrdinalIgnoreCase)>=0;
+        string list=SourceApp();
+        if(list.Length==0)return true;
+        foreach(var item in list.Split(',')) {  // a list: "Spotify.exe, spotifast.exe"
+            string want=item.Trim();
+            if(want.Length==0)continue;
+            if(String.Equals(want,"Spotify.exe",StringComparison.OrdinalIgnoreCase)) {
+                if(SpotifyMetadataSource(id))return true;
+                continue;
+            }
+            string bare=want.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)?want.Substring(0,want.Length-4):want;
+            if(id.IndexOf(bare,StringComparison.OrdinalIgnoreCase)>=0)return true;
+        }
+        return false;
     }
 
     static bool Spotify(GlobalSystemMediaTransportControlsSession session) {
-        if(AppSource(session.SourceAppUserModelId)&&SourceApp().Length==0)return true;
+        if(AppSource(session.SourceAppUserModelId))return true;
         string id=session.SourceAppUserModelId;
         return String.Equals(id,"Spotify",StringComparison.OrdinalIgnoreCase) ||
                String.Equals(id,"Spotify.exe",StringComparison.OrdinalIgnoreCase) ||

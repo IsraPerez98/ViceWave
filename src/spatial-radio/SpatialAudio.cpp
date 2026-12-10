@@ -129,7 +129,18 @@ bool excludedSource(const wchar_t* exe) {
 }
 bool sourceMatches(const wchar_t* exe) {
     if (excludedSource(exe)) return false;
-    return g_sourceApp.empty() || _wcsicmp(exe, g_sourceApp.c_str()) == 0;
+    if (g_sourceApp.empty()) return true;
+    size_t start = 0;  // a list: "Spotify.exe, spotifast.exe"
+    while (start <= g_sourceApp.size()) {
+        size_t end = g_sourceApp.find(L',', start);
+        if (end == std::wstring::npos) end = g_sourceApp.size();
+        size_t a = start, b = end;
+        while (a < b && iswspace(g_sourceApp[a])) ++a;
+        while (b > a && iswspace(g_sourceApp[b - 1])) --b;
+        if (b > a && _wcsicmp(exe, g_sourceApp.substr(a, b - a).c_str()) == 0) return true;
+        start = end + 1;
+    }
+    return false;
 }
 
 DWORD spotifyParent(DWORD first, DWORD second, const wchar_t* exe) {
