@@ -2,11 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -129,25 +131,213 @@ sealed class Layout
     public bool viceHook { get; set; }
 }
 
+static class Native
+{
+    [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+    static extern int SetWindowTheme(IntPtr window, string app, string ids);
+    [DllImport("dwmapi.dll")]
+    static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+
+    // Dark scrollbars for a text box (Windows 10 1809 and later; ignored elsewhere).
+    public static void DarkScroll(Control control)
+    {
+        try { SetWindowTheme(control.Handle, "DarkMode_Explorer", null); } catch { }
+    }
+
+    // Dark title bar. The caption, text and border colours apply on Windows 11 and are ignored on Windows 10.
+    public static void DarkFrame(Form form, Color caption, Color text, Color border)
+    {
+        try {
+            int on = 1;
+            DwmSetWindowAttribute(form.Handle, 20, ref on, 4);
+            DwmSetWindowAttribute(form.Handle, 19, ref on, 4);
+            int value = caption.R | (caption.G << 8) | (caption.B << 16);
+            DwmSetWindowAttribute(form.Handle, 35, ref value, 4);
+            value = text.R | (text.G << 8) | (text.B << 16);
+            DwmSetWindowAttribute(form.Handle, 36, ref value, 4);
+            value = border.R | (border.G << 8) | (border.B << 16);
+            DwmSetWindowAttribute(form.Handle, 34, ref value, 4);
+        } catch { }
+    }
+}
+
+static class Shapes
+{
+    public static GraphicsPath Rounded(Rectangle r, int radius)
+    {
+        var path = new GraphicsPath();
+        int d = radius * 2;
+        path.AddArc(r.X, r.Y, d, d, 180, 90);
+        path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+        path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+        path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+        path.CloseFigure();
+        return path;
+    }
+
+    public static Color Mix(Color a, Color b, float t)
+    {
+        return Color.FromArgb((int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
+    }
+
+    public static bool Has(string family)
+    {
+        foreach (var f in FontFamily.Families) if (f.Name == family) return true;
+        return false;
+    }
+}
+
+sealed class RoundButton : Button
+{
+    bool hot, down;
+
+    public RoundButton()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                 ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        FlatStyle = FlatStyle.Flat;
+    }
+
+    protected override void OnMouseEnter(EventArgs e) { hot = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { hot = down = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnMouseDown(MouseEventArgs e) { down = true; Invalidate(); base.OnMouseDown(e); }
+    protected override void OnMouseUp(MouseEventArgs e) { down = false; Invalidate(); base.OnMouseUp(e); }
+    protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
+    protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+    protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.Clear(Parent != null ? Parent.BackColor : SystemColors.Control);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Color fill = BackColor;
+        if (Enabled && down) fill = Shapes.Mix(fill, Color.Black, 0.18f);
+        else if (Enabled && hot) fill = Shapes.Mix(fill, Color.White, 0.10f);
+        Color text = Enabled ? ForeColor : Shapes.Mix(ForeColor, fill, 0.45f);
+        var rect = new Rectangle(0, 0, Width - 1, Height - 1);
+        using (var path = Shapes.Rounded(rect, 9))
+        using (var brush = new SolidBrush(fill))
+        using (var pen = new Pen(FlatAppearance.BorderColor)) {
+            g.FillPath(brush, path);
+            g.DrawPath(pen, path);
+        }
+        if (Focused && ShowFocusCues) {
+            using (var path = Shapes.Rounded(new Rectangle(2, 2, Width - 5, Height - 5), 7))
+            using (var pen = new Pen(Color.FromArgb(235, 235, 235), 2)) g.DrawPath(pen, path);
+        }
+        TextRenderer.DrawText(g, Text, Font, ClientRectangle, text,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+            TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+    }
+}
+
+sealed class RoundPanel : Panel
+{
+    public Color Fill = Color.Black, Line = Color.Gray;
+    public int Radius = 10;
+
+    public RoundPanel()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                 ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        e.Graphics.Clear(Parent != null ? Parent.BackColor : BackColor);
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using (var path = Shapes.Rounded(new Rectangle(0, 0, Width - 1, Height - 1), Radius))
+        using (var brush = new SolidBrush(Fill))
+        using (var pen = new Pen(Line)) {
+            e.Graphics.FillPath(brush, path);
+            e.Graphics.DrawPath(pen, path);
+        }
+    }
+}
+
+// A tuner scale. The needle rests where the install is (not found, found, installed) and sweeps while setup works.
+sealed class Dial : Control
+{
+    readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
+    float pos = 0.14f, rest = 0.14f;
+    bool running;
+    double phase;
+    public Color Needle = Color.FromArgb(30, 215, 96), Ticks = Color.FromArgb(70, 80, 72);
+
+    public Dial()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                 ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        timer.Interval = 16;
+        timer.Tick += (sender, e) => Step();
+    }
+
+    public float Rest { get { return rest; } set { rest = value; Wake(); } }
+    public bool Running { get { return running; } set { running = value; Wake(); } }
+    void Wake() { if (!timer.Enabled) timer.Start(); }
+
+    void Step()
+    {
+        float target;
+        if (running) { phase += 0.045; target = 0.5f + 0.42f * (float)Math.Sin(phase); }
+        else target = rest;
+        pos += (target - pos) * 0.12f;
+        if (!running && Math.Abs(target - pos) < 0.0015f) { pos = target; timer.Stop(); }
+        Invalidate();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) timer.Dispose();
+        base.Dispose(disposing);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.Clear(Parent != null ? Parent.BackColor : BackColor);
+        float s = g.DpiX / 96f;
+        int step = Math.Max(5, (int)(7 * s)), baseline = Height - (int)(5 * s);
+        float needle = 2 + pos * (Width - 5);
+        for (int i = 0, x = (int)(3 * s); x < Width - 2; ++i, x += step) {
+            int h = (int)((i % 5 == 0 ? 14 : 7) * s);
+            float near = Math.Max(0f, 1f - Math.Abs(x - needle) / (70f * s));
+            Color tick = Shapes.Mix(Ticks, Needle, near * 0.85f);
+            using (var pen = new Pen(tick)) g.DrawLine(pen, x, baseline, x, baseline - h);
+        }
+        using (var pen = new Pen(Shapes.Mix(Ticks, Parent != null ? Parent.BackColor : BackColor, 0.35f)))
+            g.DrawLine(pen, 0, baseline + 1, Width, baseline + 1);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        foreach (var layer in new[]{new[]{9f, 28f}, new[]{5f, 70f}, new[]{2f, 255f}}) {
+            using (var pen = new Pen(Color.FromArgb((int)layer[1], Needle), layer[0] * s / 2f))
+                g.DrawLine(pen, needle, 2 * s, needle, baseline + 3 * s);
+        }
+    }
+}
+
 sealed class Setup : Form
 {
-    static readonly Color Background = Color.FromArgb(18, 18, 18);
-    static readonly Color Card = Color.FromArgb(29, 29, 29);
-    static readonly Color Border = Color.FromArgb(58, 58, 58);
-    static readonly Color Foreground = Color.FromArgb(246, 246, 246);
-    static readonly Color Muted = Color.FromArgb(178, 178, 178);
+    static readonly Color Background = Color.FromArgb(13, 16, 14);
+    static readonly Color Panel2 = Color.FromArgb(20, 24, 21);
+    static readonly Color Card = Color.FromArgb(29, 34, 30);
+    static readonly Color Border = Color.FromArgb(46, 54, 48);
+    static readonly Color Foreground = Color.FromArgb(238, 243, 238);
+    static readonly Color Muted = Color.FromArgb(150, 160, 152);
     static readonly Color Green = Color.FromArgb(30, 215, 96);
-    static readonly Color Warning = Color.FromArgb(255, 189, 133);
+    static readonly Color Warning = Color.FromArgb(255, 184, 107);
+    static readonly string Sans = Shapes.Has("Segoe UI Variable Text") ? "Segoe UI Variable Text" : "Segoe UI";
+    static readonly string Display = Shapes.Has("Segoe UI Variable Display") ? "Segoe UI Variable Display" : "Segoe UI Semibold";
     readonly Engine engine = new Engine();
     readonly ComboBox language = new ComboBox();
     readonly TextBox root = new TextBox(), game = new TextBox(), details = new TextBox();
     readonly Label subtitle = new Label(), rootLabel = new Label(), gameLabel = new Label(),
         state = new Label(), audioTitle = new Label(), audioGuide = new Label(), status = new Label();
-    readonly Button browse = new Button(), browseGame = new Button(), detect = new Button(),
-        install = new Button(), update = new Button(), uninstall = new Button(),
-        mixer = new Button(), confirm = new Button(), verify = new Button(), setupAudio = new Button(),
-        diagnose = new Button();
-    readonly ProgressBar progress = new ProgressBar();
+    readonly Button browse = new RoundButton(), browseGame = new RoundButton(), detect = new RoundButton(),
+        install = new RoundButton(), update = new RoundButton(), uninstall = new RoundButton(),
+        mixer = new RoundButton(), confirm = new RoundButton(), verify = new RoundButton(), setupAudio = new RoundButton(),
+        diagnose = new RoundButton();
+    readonly Dial progress = new Dial();
     readonly LinkLabel legal = new LinkLabel();
     readonly System.Windows.Forms.Timer refresh = new System.Windows.Forms.Timer();
     Layout layout;
@@ -156,16 +346,22 @@ sealed class Setup : Form
 
     string T(string en, string es) { return spanish ? es : en; }
 
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        Native.DarkFrame(this, Background, Foreground, Border);
+    }
+
     public Setup()
     {
         Text = "Larp Radio Setup"; try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(840, 720);
-        MinimumSize = new Size(760, 710);
+        ClientSize = new Size(900, 740);
+        MinimumSize = new Size(820, 700);
         BackColor = Background;
         ForeColor = Foreground;
-        Font = new Font("Segoe UI", 10);
+        Font = new Font(Sans, 10);
         DoubleBuffered = true;
         BuildInterface();
         language.SelectedIndex = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "es" ? 1 : 0;
@@ -192,7 +388,7 @@ sealed class Setup : Form
     {
         label.Text = text;
         label.ForeColor = color;
-        label.Font = new Font("Segoe UI", size);
+        label.Font = new Font(Sans, size);
         label.Dock = DockStyle.Fill;
         label.TextAlign = ContentAlignment.MiddleLeft;
         return label;
@@ -201,9 +397,10 @@ sealed class Setup : Form
     void Style(Button button, bool primary)
     {
         button.AutoSize = true;
-        button.Padding = new Padding(10, 1, 10, 1);
-        button.Height = 36;
-        button.Margin = new Padding(0, 5, 8, 4);
+        button.Padding = new Padding(14, 1, 14, 1);
+        button.Height = 38;
+        button.Margin = new Padding(0, 5, 8, 5);
+        button.Font = new Font(Sans, 9.5f);
         button.FlatStyle = FlatStyle.Flat;
         button.FlatAppearance.BorderColor = primary ? Green : Border;
         button.BackColor = primary ? Green : Card;
@@ -212,18 +409,35 @@ sealed class Setup : Form
         button.Cursor = Cursors.Hand;
     }
 
-    void Field(TextBox box)
+    // A rounded shell around a text box, so the field matches the buttons.
+    Control Wrap(TextBox box)
     {
-        box.Dock = DockStyle.Fill;
-        box.Margin = new Padding(0, 8, 10, 0);
-        box.BackColor = Card;
+        box.BorderStyle = BorderStyle.None;
+        box.BackColor = Panel2;
         box.ForeColor = Foreground;
-        box.BorderStyle = BorderStyle.FixedSingle;
+        box.Dock = DockStyle.Fill;
+        box.Margin = Padding.Empty;
+        var shell = new RoundPanel {
+            Fill = Panel2, Line = Border, Radius = 9, Dock = DockStyle.Fill,
+            Margin = new Padding(0, 4, box.Multiline ? 0 : 10, 4),
+            Padding = box.Multiline ? new Padding(14, 10, 8, 10) : new Padding(14, 11, 14, 3),
+        };
+        shell.Controls.Add(box);
+        return shell;
     }
 
     static TableLayoutPanel Table(int columns)
     {
         return new TableLayoutPanel {ColumnCount = columns, Dock = DockStyle.Fill, Margin = Padding.Empty};
+    }
+
+    // A single-row table whose row fills its band, so docked children get the full height.
+    static TableLayoutPanel Band(int columns)
+    {
+        var table = Table(columns);
+        table.RowCount = 1;
+        table.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        return table;
     }
 
     static FlowLayoutPanel Row(params Control[] controls)
@@ -243,18 +457,26 @@ sealed class Setup : Form
     void BuildInterface()
     {
         var body = Table(1);
-        body.Padding = new Padding(30, 22, 30, 20);
+        body.Padding = new Padding(34, 24, 34, 12);
         Controls.Add(body);
-        var header = Table(2);
+
+        var header = Band(3);
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 62));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 132));
-        var title = Caption(new Label(), "Larp Radio", 30, Foreground);
-        title.Font = new Font("Segoe UI Semibold", 30);
-        header.Controls.Add(title, 0, 0);
+        var logo = new PictureBox {Dock = DockStyle.Fill, SizeMode = PictureBoxSizeMode.Zoom, Margin = new Padding(0, 4, 14, 4)};
+        try {
+            using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("LarpRadio.Logo"))
+            using (var raw = new Bitmap(stream)) logo.Image = new Bitmap(raw);
+        } catch { }
+        header.Controls.Add(logo, 0, 0);
+        var title = Caption(new Label(), "Larp Radio", 24, Foreground);
+        title.Font = new Font(Display, 24, FontStyle.Bold);
+        header.Controls.Add(title, 1, 0);
         language.DropDownStyle = ComboBoxStyle.DropDownList;
-        language.Items.AddRange(new object[]{"English", "Español"});
+        language.Items.AddRange(new object[]{"English", "Espa\u00f1ol"});
         language.Dock = DockStyle.Top;
-        language.Margin = new Padding(0, 12, 0, 0);
+        language.Margin = new Padding(0, 16, 0, 0);
         language.BackColor = Card;
         language.ForeColor = Foreground;
         language.DrawMode = DrawMode.OwnerDrawFixed;
@@ -266,60 +488,74 @@ sealed class Setup : Form
             e.DrawFocusRectangle();
         };
         language.SelectedIndexChanged += (sender, e) => { spanish = language.SelectedIndex == 1; Translate(); };
-        header.Controls.Add(language, 1, 0);
-        Add(body, header, 60);
-        Add(body, Caption(subtitle, "", 10, Green), 32);
-        Add(body, Caption(rootLabel, "", 11, Foreground), 32);
+        header.Controls.Add(language, 2, 0);
+        Add(body, header, 64);
+        progress.Dock = DockStyle.Fill;
+        progress.Margin = new Padding(0, 6, 0, 4);
+        progress.Needle = Green;
+        Add(body, progress, 30);
+
+        Add(body, Caption(rootLabel, "", 10, Foreground), 28);
         foreach (var button in new[]{browse, browseGame, detect, update, uninstall, mixer, confirm, verify, setupAudio, diagnose}) Style(button, false);
         Style(install, true);
-        Field(root);
-        Field(game);
 
-        var pathRow = Table(2);
+        var pathRow = Band(2);
         pathRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         pathRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        pathRow.Controls.Add(root, 0, 0);
+        pathRow.Controls.Add(Wrap(root), 0, 0);
         var pathButtons = Row(browse, detect);
         pathButtons.AutoSize = true;
         pathRow.Controls.Add(pathButtons, 1, 0);
-        Add(body, pathRow, 46);
+        Add(body, pathRow, 50);
 
-        Add(body, Caption(gameLabel, "", 10, Muted), 25);
-        var gameRow = Table(2);
+        Add(body, Caption(gameLabel, "", 9.5f, Muted), 28);
+        var gameRow = Band(2);
         gameRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         gameRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        gameRow.Controls.Add(game, 0, 0);
+        gameRow.Controls.Add(Wrap(game), 0, 0);
         gameRow.Controls.Add(browseGame, 1, 0);
-        Add(body, gameRow, 43);
-        Add(body, Caption(state, "", 10, Muted), 29);
-        Add(body, Row(install, update, uninstall), 45);
+        Add(body, gameRow, 50);
+        Add(body, Caption(state, "", 10, Muted), 34);
+        Add(body, Row(install, update, uninstall), 50);
 
+        var audioPanel = new RoundPanel {
+            Fill = Panel2, Line = Border, Radius = 12, Dock = DockStyle.Fill,
+            Margin = new Padding(0, 8, 0, 6), Padding = new Padding(20, 12, 20, 8),
+        };
         var audio = Table(1);
-        audio.Padding = new Padding(15, 7, 15, 8);
-        audio.BackColor = Card;
-        Add(audio, Caption(audioTitle, "", 12, Foreground), 32);
-        Add(audio, Caption(audioGuide, "", 10, Muted), 71);
-        Add(audio, Row(setupAudio, mixer, confirm, verify, diagnose), 46);
-        Add(body, audio, 164);
+        audio.BackColor = Panel2;
+        Add(audio, Caption(audioTitle, "", 11, Foreground), 30);
+        audioTitle.Font = new Font(Sans, 11, FontStyle.Bold);
+        Add(audio, Caption(audioGuide, "", 9.5f, Muted), 62);
+        Add(audio, Row(setupAudio, mixer, confirm, verify, diagnose), 48);
+        audioPanel.Controls.Add(audio);
+        Add(body, audioPanel, 184);
 
-        Add(body, Caption(status, "", 10, Green), 38);
-        progress.Dock = DockStyle.Fill;
-        progress.Visible = false;
-        progress.Margin = new Padding(0, 3, 0, 4);
-        Add(body, progress, 12);
+        Add(body, Caption(status, "", 10, Green), 36);
         details.ReadOnly = true;
         details.Multiline = true;
         details.ScrollBars = ScrollBars.Vertical;
         details.AccessibleName = "Details / Detalles";
-        Field(details);
         details.ForeColor = Muted;
-        Add(body, details, 0);
-        legal.Margin = new Padding(0, 6, 0, 0);
-        legal.Dock = DockStyle.Fill;
+        details.HandleCreated += (sender, e) => Native.DarkScroll(details);
+        var detailShell = Wrap(details);
+        details.ForeColor = Muted;
+        Add(body, detailShell, 0);
+
+        var footer = Band(2);
+        footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        Caption(subtitle, "", 8.5f, Muted);
+        footer.Controls.Add(subtitle, 0, 0);
+        legal.AutoSize = true;
+        legal.Anchor = AnchorStyles.Right;
+        legal.Font = new Font(Sans, 8.5f);
         legal.LinkColor = Muted;
         legal.ActiveLinkColor = Green;
+        legal.LinkBehavior = LinkBehavior.HoverUnderline;
         legal.LinkClicked += (sender, e) => ShowLicenses();
-        Add(body, legal, 29);
+        footer.Controls.Add(legal, 1, 0);
+        Add(body, footer, 28);
 
         browse.Click += async (sender, e) => {
             var selected = Browse(root.Text);
@@ -344,20 +580,20 @@ sealed class Setup : Form
 
     void Translate()
     {
-        subtitle.Text = T("Installer  ·  v1.0  ·  based on Spotify Radio by Alex Guale Muñoz", "Instalador  ·  v1.0  ·  basado en Spotify Radio de Alex Guale Muñoz");
-        rootLabel.Text = T("LARP installation", "Instalación de LARP");
+        subtitle.Text = T("Larp Radio 1.0. Based on Spotify Radio by Alex Guale Muñoz.", "Larp Radio 1.0. Basado en Spotify Radio de Alex Guale Muñoz.");
+        rootLabel.Text = T("LARP folder", "Carpeta de LARP");
         root.AccessibleName = rootLabel.Text;
-        gameLabel.Text = T("Game folder  ·  optional if LARP already knows it", "Carpeta del juego  ·  opcional si LARP ya la conoce");
+        gameLabel.Text = T("Game folder (optional, LARP usually knows it)", "Carpeta del juego (opcional, LARP suele conocerla)");
         game.AccessibleName = gameLabel.Text;
         browse.Text = browseGame.Text = T("Browse…", "Examinar…");
         detect.Text = T("Detect", "Detectar");
         install.Text = T("Install", "Instalar");
         update.Text = T("Update", "Actualizar");
         uninstall.Text = T("Uninstall", "Desinstalar");
-        audioTitle.Text = T("Spotify audio", "Audio de Spotify");
+        audioTitle.Text = T("Audio setup", "Configuración de audio");
         audioGuide.Text = T(
-            "Close LARP and play Spotify on This computer. Check your outputs, then use the mixer to move only Spotify to a physically silent alternative. Keep LARP on your usual output. Confirm and listen to the short test before opening LARP.",
-            "Cierra LARP y reproduce Spotify en Este equipo. Revisa tus salidas y usa el mezclador para asignar solo Spotify a una alternativa que no se oiga físicamente. Deja LARP en su salida habitual. Confirma y escucha la prueba breve antes de abrir LARP.");
+            "Close LARP and play a song in Spotify or Spotifast. In the volume mixer, move only that app to a muted output you are not listening to, and keep LARP on your usual one. Then confirm and listen to the short test.",
+            "Cierra LARP y reproduce una canción en Spotify o Spotifast. En el mezclador de volumen, mueve solo esa app a una salida silenciada que no estés escuchando y deja LARP en la habitual. Luego confirma y escucha la prueba breve.");
         setupAudio.Text = T("Set up audio", "Configurar audio");
         mixer.Text = T("Open volume mixer", "Abrir mezclador");
         confirm.Text = T("Confirm and test", "Confirmar y probar");
@@ -376,6 +612,7 @@ sealed class Setup : Form
             language.Enabled = mixer.Enabled = !busy;
         game.Enabled = browseGame.Enabled = !busy && (layout == null || !layout.installed);
         bool ready = !busy && layout != null;
+        progress.Rest = layout == null ? 0.14f : (layout.installed ? 0.72f : 0.42f);
         install.Enabled = ready && !layout.installed && layout.viceHook;
         update.Enabled = ready && layout.installed && layout.viceHook;
         uninstall.Enabled = confirm.Enabled = verify.Enabled = ready && layout.installed;
@@ -386,17 +623,17 @@ sealed class Setup : Form
             button.FlatAppearance.BorderColor = button.Enabled ? Green : Border;
         }
         if (layout == null) {
-            state.Text = T("Select the folder that contains LARP or its bin folder.",
+            state.Text = "\u25CF  " + T("Select the folder that contains LARP or its bin folder.",
                            "Selecciona la carpeta que contiene LARP o su carpeta bin.");
             state.ForeColor = Muted;
             return;
         }
         state.ForeColor = layout.viceHook ? Green : Warning;
         var folder = Same(layout.mods, Path.Combine(layout.root, "bin", "mods")) ? Path.Combine("bin", "mods") : "mods";
-        state.Text = folder + "   ·   " +
-            (layout.viceHook ? T("ViceHook found", "ViceHook detectado") : T("ViceHook missing", "Falta ViceHook")) +
-            "   ·   " + (layout.installed ? T("Larp Radio installed", "Larp Radio instalado")
-                                         : T("Larp Radio not installed", "Larp Radio sin instalar"));
+        state.Text = "\u25CF  " +
+            (layout.viceHook ? T("ViceHook found", "ViceHook detectado") : T("ViceHook missing", "Falta ViceHook")) + ", " +
+            (layout.installed ? T("Larp Radio installed", "Larp Radio instalado")
+                              : T("Larp Radio not installed", "Larp Radio sin instalar")) + "  (" + folder + ")";
     }
 
     static bool Same(string left, string right) { return String.Equals(left, right, StringComparison.OrdinalIgnoreCase); }
@@ -519,11 +756,17 @@ sealed class Setup : Form
     void ShowLicenses()
     {
         using (var dialog = new Form {Text = legal.Text, StartPosition = FormStartPosition.CenterParent,
-                ClientSize = new Size(640, 460), BackColor = Card, ForeColor = Foreground,
+                ClientSize = new Size(640, 460), BackColor = Panel2, ForeColor = Foreground, Padding = new Padding(16),
                 MinimizeBox = false, MaximizeBox = false}) {
             var text = new TextBox {Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical};
-            Field(text);
+            text.Dock = DockStyle.Fill;
+            text.BorderStyle = BorderStyle.None;
+            text.BackColor = Panel2;
+            text.ForeColor = Foreground;
+            text.Font = new Font(Sans, 9.5f);
             text.Text = Engine.Licenses();
+            text.HandleCreated += (sender, e) => Native.DarkScroll(text);
+            Native.DarkFrame(dialog, Panel2, Foreground, Border);
             dialog.Controls.Add(text);
             dialog.ShowDialog(this);
         }
@@ -535,16 +778,14 @@ sealed class Setup : Form
         status.ForeColor = Green;
         status.Text = message;
         details.Clear();
-        progress.Style = ProgressBarStyle.Marquee;
-        progress.Visible = true;
+        progress.Running = true;
         UpdateButtons();
     }
 
     void End()
     {
         busy = false;
-        progress.Style = ProgressBarStyle.Blocks;
-        progress.Visible = false;
+        progress.Running = false;
         UpdateButtons();
     }
 

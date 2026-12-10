@@ -91,7 +91,8 @@ $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
 $src = (Resolve-Path "$PSScriptRoot/src/Setup.cs").Path
 $manifest = (Resolve-Path "$PSScriptRoot/src/Setup.manifest").Path
 $icon = (Resolve-Path "$PSScriptRoot/LarpRadio.ico").Path
-& $csc /nologo /warnaserror /optimize+ /target:winexe /platform:x64 /codepage:65001 "/out:$exe" "/win32manifest:$manifest" "/win32icon:$icon" "/resource:$zip,SpotifyRadio.Payload" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Web.Extensions.dll $src
+$logo = (Resolve-Path "$PSScriptRoot/LarpRadio-logo.png").Path
+& $csc /nologo /warnaserror /optimize+ /target:winexe /platform:x64 /codepage:65001 "/out:$exe" "/win32manifest:$manifest" "/win32icon:$icon" "/resource:$zip,SpotifyRadio.Payload" "/resource:$logo,LarpRadio.Logo" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Web.Extensions.dll $src
 if ($LASTEXITCODE -ne 0) { throw 'Could not compile the setup.' }
 
 $test = Start-Process -FilePath $exe -ArgumentList '--self-test' -WindowStyle Hidden -Wait -PassThru
@@ -109,7 +110,7 @@ Copy-Item "$root/src","$root/config","$root/assets","$root/tools" "$release/sour
 Copy-Item "$root/build.cmd","$root/package/Install.mjs" "$release/source"
 $null = New-Item -ItemType Directory -Path "$release/source/installer/src" -Force
 Copy-Item "$PSScriptRoot/src/*" "$release/source/installer/src"
-Copy-Item "$PSScriptRoot/Build-LarpRadio.ps1","$PSScriptRoot/LarpRadio.ico","$PSScriptRoot/LarpRadio-README.txt","$PSScriptRoot/LarpRadio-CREDITS.txt" "$release/source/installer"
+Copy-Item "$PSScriptRoot/Build-LarpRadio.ps1","$PSScriptRoot/LarpRadio.ico","$PSScriptRoot/LarpRadio-logo.png","$PSScriptRoot/LarpRadio-README.txt","$PSScriptRoot/LarpRadio-CREDITS.txt" "$release/source/installer"
 $out = Join-Path $dist "LarpRadio-$Version.zip"
 if (Test-Path $out) { Remove-Item $out -Force }
 Compress-Archive -Path "$release/*" -DestinationPath $out
