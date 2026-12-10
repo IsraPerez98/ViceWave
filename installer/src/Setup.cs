@@ -22,6 +22,68 @@ using Microsoft.Win32;
 [assembly: AssemblyVersion("1.0.0.0")]
 [assembly: AssemblyInformationalVersion("1.0")]
 
+// Registers Larp Radio as an app for the current user: a copy of this exe in %LOCALAPPDATA%, Start menu and desktop
+// shortcuts, and an entry in Apps & features. No admin rights. Game builds are not touched by it.
+static class AppRegistration
+{
+    const string Key = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\LarpRadio";
+    public static string InstallDir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Larp Radio"); } }
+    public static string InstalledExe { get { return Path.Combine(InstallDir, "Larp Radio.exe"); } }
+    static string StartMenu { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Larp Radio"); } }
+    static string DesktopLink { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Larp Radio.lnk"); } }
+
+    public static bool IsInstalledCopy()
+    {
+        return string.Equals(Path.GetFullPath(Application.ExecutablePath), Path.GetFullPath(InstalledExe), StringComparison.OrdinalIgnoreCase);
+    }
+    public static bool IsRegistered() { using (var k = Registry.CurrentUser.OpenSubKey(Key)) return k != null && File.Exists(InstalledExe); }
+
+    static void Link(string path, string args, string description)
+    {
+        var shellType = Type.GetTypeFromProgID("WScript.Shell");
+        object shell = Activator.CreateInstance(shellType);
+        object link = shellType.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { path });
+        Type lt = link.GetType();
+        lt.InvokeMember("TargetPath", BindingFlags.SetProperty, null, link, new object[] { InstalledExe });
+        lt.InvokeMember("Arguments", BindingFlags.SetProperty, null, link, new object[] { args });
+        lt.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, link, new object[] { InstallDir });
+        lt.InvokeMember("Description", BindingFlags.SetProperty, null, link, new object[] { description });
+        lt.InvokeMember("IconLocation", BindingFlags.SetProperty, null, link, new object[] { InstalledExe + ",0" });
+        lt.InvokeMember("Save", BindingFlags.InvokeMethod, null, link, null);
+    }
+
+    public static void Register(bool desktop)
+    {
+        Directory.CreateDirectory(InstallDir);
+        if (!IsInstalledCopy()) File.Copy(Application.ExecutablePath, InstalledExe, true);
+        Directory.CreateDirectory(StartMenu);
+        Link(Path.Combine(StartMenu, "Larp Radio.lnk"), "--editor", "Tune the radio and install it into a build");
+        Link(Path.Combine(StartMenu, "Larp Radio Setup.lnk"), "--setup", "Install or remove Larp Radio in a LARP folder");
+        if (desktop) Link(DesktopLink, "--editor", "Tune the radio and install it into a build");
+        using (var k = Registry.CurrentUser.CreateSubKey(Key)) {
+            k.SetValue("DisplayName", "Larp Radio");
+            k.SetValue("DisplayVersion", "1.0");
+            k.SetValue("Publisher", "DeccanHYD");
+            k.SetValue("DisplayIcon", InstalledExe + ",0");
+            k.SetValue("InstallLocation", InstallDir);
+            k.SetValue("UninstallString", "\"" + InstalledExe + "\" --unregister");
+            k.SetValue("QuietUninstallString", "\"" + InstalledExe + "\" --unregister --quiet");
+            k.SetValue("NoModify", 1, RegistryValueKind.DWord);
+            k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+        }
+    }
+
+    public static void Unregister()
+    {
+        try { if (Directory.Exists(StartMenu)) Directory.Delete(StartMenu, true); } catch { }
+        try { if (File.Exists(DesktopLink)) File.Delete(DesktopLink); } catch { }
+        try { Registry.CurrentUser.DeleteSubKeyTree(Key, false); } catch { }
+        // The running exe cannot delete itself; a hidden command waits for it to exit, then removes the folder.
+        var cmd = "/c ping -n 3 127.0.0.1 >nul & rmdir /s /q \"" + InstallDir + "\"";
+        Process.Start(new ProcessStartInfo("cmd.exe", cmd) { CreateNoWindow = true, UseShellExecute = false, WindowStyle = ProcessWindowStyle.Hidden });
+    }
+}
+
 sealed class Engine : IDisposable
 {
     static readonly string[] Payload = {
@@ -1030,6 +1092,32 @@ sealed class Setup : Form
             try { return SelfTest(); } catch (Exception error) {
                 Console.Error.WriteLine(error);
                 return 13;
+            }
+        }
+        if (args.Length >= 1 && args[0] == "--register") {
+            try { AppRegistration.Register(!args.Contains("--no-desktop")); return 0; } catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+        }
+        if (args.Length >= 1 && args[0] == "--unregister") {
+            if (!args.Contains("--quiet") && MessageBox.Show("Remove the Larp Radio app, its shortcuts and its Apps & features entry?\n\nBuilds that Larp Radio is installed into keep working. Remove it from them first if you want it gone from the game.",
+                "Larp Radio", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return 0;
+            AppRegistration.Unregister();
+            return 0;
+        }
+        // Run from the installed copy, the exe is the app and opens the editor. --setup opens the install window.
+        if (args.Length == 0 && AppRegistration.IsInstalledCopy()) args = new[] { "--editor" };
+        // First run from anywhere else: offer to install the app.
+        if (args.Length == 0 && !AppRegistration.IsRegistered()) {
+            var answer = MessageBox.Show("Install Larp Radio as an app?\n\nThis adds Start menu and desktop shortcuts and an entry in Apps & features, and opens the editor. It needs no admin rights.\n\nChoose No to only run the setup window.",
+                "Larp Radio", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+            if (answer == DialogResult.Cancel) return 0;
+            if (answer == DialogResult.Yes) {
+                try {
+                    AppRegistration.Register(true);
+                    Process.Start(new ProcessStartInfo(AppRegistration.InstalledExe, "--editor") { UseShellExecute = false });
+                    return 0;
+                } catch (Exception error) {
+                    MessageBox.Show("Could not install the app: " + error.Message, "Larp Radio", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
             }
         }
         if (args.Length == 1 && args[0] == "--editor") {
