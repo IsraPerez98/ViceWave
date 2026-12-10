@@ -92,9 +92,15 @@ const radioIni = build => path.join(build.pluginDir, 'SpotifyRadio.ini');
 const customDir = build => path.join(build.root, 'bin', 'vise', 'plugins', 'gta6-custom-radio');
 
 function pickFolder(title) {
-    const script = "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; " +
+    // The owner form has to be visible and active, or the picker opens behind the editor window. An invisible topmost
+    // form owns the dialog, and a tap on Alt lets this background process take the foreground.
+    const script = "Add-Type -AssemblyName System.Windows.Forms, System.Drawing; " +
+        "$f = New-Object System.Windows.Forms.Form; $f.TopMost = $true; $f.ShowInTaskbar = $false; $f.FormBorderStyle = 'None'; " +
+        "$f.StartPosition = 'CenterScreen'; $f.Size = New-Object System.Drawing.Size(1, 1); $f.Opacity = 0; $f.Show(); " +
+        "[System.Windows.Forms.SendKeys]::SendWait('%'); $f.Activate(); " +
+        "$d = New-Object System.Windows.Forms.FolderBrowserDialog; " +
         "$d.Description = '" + String(title ?? 'Choose a folder').replace(/'/g, "''") + "'; $d.ShowNewFolderButton = $false; " +
-        "$f = New-Object System.Windows.Forms.Form; $f.TopMost = $true; if ($d.ShowDialog($f) -eq 'OK') { $d.SelectedPath }";
+        "if ($d.ShowDialog($f) -eq 'OK') { $d.SelectedPath }; $f.Close()";
     const run = spawnSync(path.join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
         ['-NoProfile', '-STA', '-Command', script], {encoding: 'utf8', windowsHide: true});
     return (run.stdout ?? '').trim();
