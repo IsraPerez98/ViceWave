@@ -268,7 +268,7 @@ private:
         const BOOL read = QueryFullProcessImageNameW(process, 0, image, &size);
         CloseHandle(process);
         const auto base = wcsrchr(image, L'\\');
-        return read && base && !_wcsicmp(base + 1, L"Spotify.exe") ? image : L"";
+        return read && base && sourceMatches(base + 1) ? image : L"";
     }
 
     DWORD restorationProcess() const {
@@ -279,7 +279,7 @@ private:
         candidate.dwSize = sizeof(candidate);
         DWORD result = 0;
         for (BOOL more = Process32FirstW(snapshot, &candidate); more && !result; more = Process32NextW(snapshot, &candidate)) {
-            if (!_wcsicmp(candidate.szExeFile, L"Spotify.exe") &&
+            if (sourceMatches(candidate.szExeFile) &&
                 !_wcsicmp(spotifyImage(candidate.th32ProcessID).c_str(), image_.c_str())) result = candidate.th32ProcessID;
         }
         CloseHandle(snapshot);

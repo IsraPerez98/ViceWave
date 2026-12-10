@@ -41,7 +41,8 @@ bool spotifyRunning() {
     entry.dwSize = sizeof(entry);
     bool found = false;
     for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry)) {
-        if (_wcsicmp(entry.szExeFile, L"Spotify.exe") == 0) { found = true; break; }
+        // Any app in [AudioRouting] SourceApp counts (Spotify, Spotifast...); a blank list means any app.
+        if (g_sourceApp.empty() ? !excludedSource(entry.szExeFile) : sourceMatches(entry.szExeFile)) { found = true; break; }
     }
     CloseHandle(snapshot);
     return found;
@@ -183,6 +184,12 @@ int wmain(int argc, wchar_t** argv) {
     if (argc != 3) return 2;
     const std::wstring_view action(argv[1]);
     if (action != L"--inventory" && action != L"--preview" && action != L"--confirm") return 2;
+    {
+        wchar_t source[MAX_PATH]{};
+        GetPrivateProfileStringW(L"AudioRouting", L"SourceApp", L"", source, MAX_PATH, argv[2]);
+        g_sourceApp = source;
+        while (!g_sourceApp.empty() && (g_sourceApp.back() == L' ' || g_sourceApp.back() == L'\t')) g_sourceApp.pop_back();
+    }
     auto hr = RoInitialize(RO_INIT_MULTITHREADED);
     if (FAILED(hr)) return setup_audio::report(21, hr);
     int result = 0;
