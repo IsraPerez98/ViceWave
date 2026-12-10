@@ -73,6 +73,8 @@ typedef BOOL (*GetPadFn)(Pad*);
 GetPadFn g_getPad = nullptr;
 constexpr unsigned short kRS = 0x0080, kUp = 0x0001, kDown = 0x0002, kLeft = 0x0004, kRight = 0x0008;
 
+void showCard(double secs = 6.0);
+
 // ---- volume: [Spatial] RadioVolume, which the audio helper picks up while playing --------------------------------------
 double g_volFlashUntil = 0;
 int g_volPct = -1;
@@ -93,6 +95,7 @@ void setVolume(int pct) {
     if (GetFileAttributesExW(g_ini, GetFileExInfoStandard, &a)) g_iniTime = a.ftLastWriteTime;
     g_volPct = pct;
     g_volFlashUntil = g_clock + 1.6;
+    showCard();
 }
 void stepVolume(int d) { setVolume((g_volPct >= 0 ? g_volPct : readVolume()) + d); }
 // The pad has only d-pad down for volume: it steps 100 > 75 > 50 > 25 and back to 100.
@@ -101,7 +104,7 @@ void cycleVolume() {
     setVolume(v > 75 ? 75 : v > 50 ? 50 : v > 25 ? 25 : 100);
 }
 
-void showCard(double secs = 6.0) { g_showUntil = g_clock + secs; }
+void showCard(double secs) { g_showUntil = g_clock + secs; }
 
 // The station script says through "Local\LarpSpotifyRadio-<pid>" when Spotify Radio is the station you hear.
 struct StationBridge { uint32_t magic; volatile LONG active; volatile LONG64 tick; };
@@ -218,12 +221,16 @@ int artTexture(const char* path) {
 
 void drawCard() {
     const bool preview = g_clock < g_previewUntil;
+    // Shown for a few seconds after any change in a car (play, pause, skip, volume, a new song), whatever the radio
+    // plays; with Show=2 it also stays while Spotify Radio plays.
+    const bool flash = g_clock < g_showUntil;
+    const bool stays = g_set.show == 2 && g_onStation;
     if (!preview) {
-        if (g_set.show == 0 || !g_inCar || !g_onStation) return;
-        if (g_set.show == 1 && g_clock >= g_showUntil) return;
+        if (g_set.show == 0 || !g_inCar) return;
+        if (!flash && !stays) return;
     }
     g_alpha = 1.0f;
-    if (!preview && g_set.show == 1 && g_showUntil - g_clock < 0.4) g_alpha = static_cast<float>((g_showUntil - g_clock) / 0.4);
+    if (!preview && !stays && g_showUntil - g_clock < 0.4) g_alpha = static_cast<float>((g_showUntil - g_clock) / 0.4);
 
     const float s = (g_H / 1080.0f) * (g_set.size / 100.0f);
     const float W = 380 * s, H = 112 * s, margin = 28 * s;
@@ -358,7 +365,7 @@ void tick(double dt, double& timer) {
     if (strcmp(st.track, g_lastTrack) != 0 || st.status != g_lastStatus) {
         snprintf(g_lastTrack, sizeof g_lastTrack, "%s", st.track);
         g_lastStatus = st.status;
-        if (g_inCar && g_onStation) showCard();
+        if (g_inCar) showCard();  // a new song, or played / paused from the app itself
     }
 
     if (!safeNow()) return;
