@@ -7,7 +7,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot/..").Path
 $mods = Join-Path $root 'build/mods'
-foreach ($name in 'zSpotifyRadioTrial.dll','SpotifySpatialAudio.exe','SpotifyRadioMetadata.exe') {
+foreach ($name in 'zSpotifyRadioTrial.dll','LarpRadioVise.asi','SpotifySpatialAudio.exe','SpotifyRadioMetadata.exe') {
     if (!(Test-Path (Join-Path $mods $name))) { throw "Missing $name. Run build.cmd first." }
 }
 $work = Join-Path $PSScriptRoot ('build-' + [Guid]::NewGuid().ToString('N'))
@@ -15,9 +15,10 @@ $payload = Join-Path $work 'payload'
 $engine = Join-Path $payload 'engine'
 $null = New-Item -ItemType Directory -Path "$engine/mods","$engine/assets","$engine/tools" -Force
 Copy-Item "$root/package/Install.mjs" "$engine/Install.mjs"
+Copy-Item "$root/package/builds.mjs" "$engine/builds.mjs"
 Copy-Item "$root/package/tools/*.mjs" "$engine/tools/"
 Copy-Item "$root/assets/SpotifyRadio.rgb" "$engine/assets/"
-foreach ($name in 'zSpotifyRadioTrial.dll','SpotifySpatialAudio.exe','SpotifyRadioMetadata.exe') { Copy-Item "$mods/$name" "$engine/mods/" }
+foreach ($name in 'zSpotifyRadioTrial.dll','LarpRadioVise.asi','SpotifySpatialAudio.exe','SpotifyRadioMetadata.exe') { Copy-Item "$mods/$name" "$engine/mods/" }
 Copy-Item "$root/config/SpotifyRadio.ini" "$engine/mods/SpotifyRadio.ini"
 Copy-Item "$root/LICENSE" "$engine/LICENSE"
 Copy-Item "$PSScriptRoot/LarpRadio-README.txt" "$engine/README.txt"
