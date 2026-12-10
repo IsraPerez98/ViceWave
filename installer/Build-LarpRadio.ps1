@@ -16,6 +16,9 @@ $engine = Join-Path $payload 'engine'
 $null = New-Item -ItemType Directory -Path "$engine/mods","$engine/assets","$engine/tools" -Force
 Copy-Item "$root/package/Install.mjs" "$engine/Install.mjs"
 Copy-Item "$root/package/builds.mjs" "$engine/builds.mjs"
+$null = New-Item -ItemType Directory -Path "$engine/editor/ui" -Force
+Copy-Item "$root/package/editor/server.mjs" "$engine/editor/server.mjs"
+Copy-Item "$root/package/editor/ui/index.html" "$engine/editor/ui/index.html"
 Copy-Item "$root/package/tools/*.mjs" "$engine/tools/"
 Copy-Item "$root/assets/SpotifyRadio.rgb" "$engine/assets/"
 foreach ($name in 'zSpotifyRadioTrial.dll','LarpRadioVise.asi','SpotifySpatialAudio.exe','SpotifyRadioMetadata.exe') { Copy-Item "$mods/$name" "$engine/mods/" }
@@ -104,6 +107,7 @@ $release = Join-Path $dist "LarpRadio-$Version"
 if (Test-Path $release) { Remove-Item $release -Recurse -Force }
 $null = New-Item -ItemType Directory -Path "$release/source" -Force
 Copy-Item $exe $release
+Set-Content -Path "$release/Larp Radio Editor.cmd" -Value '@start "" "%~dp0LarpRadio-Setup.exe" --editor' -Encoding ascii
 Copy-Item "$PSScriptRoot/LarpRadio-README.txt" "$release/README.txt"
 Copy-Item "$PSScriptRoot/LarpRadio-CREDITS.txt" "$release/CREDITS.txt"
 Copy-Item "$root/LICENSE" "$release/LICENSE.txt"

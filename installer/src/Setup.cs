@@ -25,11 +25,11 @@ using Microsoft.Win32;
 sealed class Engine : IDisposable
 {
     static readonly string[] Payload = {
-        "node.exe", "NODE-LICENSE.txt", "engine/Install.mjs", "engine/LICENSE", "engine/README.txt", "engine/CREDITS.txt",
+        "node.exe", "NODE-LICENSE.txt", "engine/Install.mjs", "engine/builds.mjs", "engine/editor/server.mjs", "engine/editor/ui/index.html", "engine/LICENSE", "engine/README.txt", "engine/CREDITS.txt",
         "engine/audio-check.exe", "engine/audio-setup.mjs",
         "engine/assets/SpotifyRadio.rgb", "engine/mods/SpotifyRadio.ini",
         "engine/mods/SpotifyRadioMetadata.exe", "engine/mods/SpotifySpatialAudio.exe",
-        "engine/mods/zSpotifyRadioTrial.dll", "engine/tools/prepare-wktt-logo.mjs", "engine/tools/reencode-chunk.mjs"
+        "engine/mods/zSpotifyRadioTrial.dll", "engine/mods/LarpRadioVise.asi", "engine/tools/prepare-wktt-logo.mjs", "engine/tools/reencode-chunk.mjs"
     };
     string directory;
 
@@ -90,6 +90,19 @@ sealed class Engine : IDisposable
             if (process.ExitCode != 0) throw new InvalidOperationException((stdout.ToString() + stderr).Trim());
         }
         return stdout.ToString().Trim();
+    }
+
+    // The editor: a local web page served by the bundled Node, shown in an app window. Runs until the page closes.
+    public int RunEditor()
+    {
+        Extract();
+        string script = Path.Combine(directory, "engine", "editor", "server.mjs");
+        var start = new ProcessStartInfo(Path.Combine(directory, "node.exe"), Quote(script)) {
+            WorkingDirectory = Path.GetDirectoryName(script), UseShellExecute = false, CreateNoWindow = true
+        };
+        start.EnvironmentVariables.Remove("NODE_OPTIONS");
+        start.EnvironmentVariables.Remove("NODE_PATH");
+        using (var process = Process.Start(start)) { process.WaitForExit(); return process.ExitCode; }
     }
 
     public static string Licenses()
@@ -1017,6 +1030,18 @@ sealed class Setup : Form
             try { return SelfTest(); } catch (Exception error) {
                 Console.Error.WriteLine(error);
                 return 13;
+            }
+        }
+        if (args.Length == 1 && args[0] == "--editor") {
+            bool single;
+            using (var editorInstance = new Mutex(true, @"Local\LarpRadioEditor", out single)) {
+                if (!single) return 0;
+                using (var engine = new Engine()) {
+                    try { return engine.RunEditor(); } catch (Exception error) {
+                        MessageBox.Show(error.Message, "Larp Radio", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        return 1;
+                    }
+                }
             }
         }
         bool first;

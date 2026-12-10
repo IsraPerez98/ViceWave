@@ -24,6 +24,7 @@ struct Settings {
     int moveRight = 0;     // percent of the window
     int moveDown = 0;
     int size = 100;        // percent
+    int opacity = 100;     // percent, 20 to 100
     int buttons = 1;       // 1: right stick + d-pad, 0: off
     int keys = 1;          // 1: Ctrl+Alt shortcuts, 0: off
     int autoPlay = 1;      // play Spotify when you tune to Spotify Radio
@@ -43,6 +44,7 @@ void readSettings() {
     g_set.moveRight = get(L"MoveRight", 0, -50, 50);
     g_set.moveDown = get(L"MoveDown", 0, -50, 50);
     g_set.size = get(L"Size", 100, 50, 200);
+    g_set.opacity = get(L"Opacity", 100, 20, 100);
     g_set.buttons = get(L"Buttons", 1, 0, 1);
     g_set.keys = get(L"Keys", 1, 0, 1);
     g_set.autoPlay = get(L"AutoPlay", 1, 0, 1);
@@ -68,7 +70,7 @@ bool g_inCar = false, g_onStation = false, g_played = false;
 double g_quietSince = -1;
 unsigned short g_prevButtons = 0;
 float g_W = 2560, g_H = 1440;
-double g_winCheck = -10;
+double g_winCheck = -10, g_iniCheck = -10;
 
 struct Pad { unsigned short buttons; unsigned char lt, rt; short lx, ly, rx, ry; };
 typedef BOOL (*GetPadFn)(Pad*);
@@ -233,6 +235,7 @@ void drawCard() {
     }
     g_alpha = 1.0f;
     if (!preview && !stays && g_showUntil - g_clock < 0.4) g_alpha = static_cast<float>((g_showUntil - g_clock) / 0.4);
+    g_alpha *= g_set.opacity / 100.0f;
 
     const float s = (g_H / 1080.0f) * (g_set.size / 100.0f);
     const float W = 380 * s, H = 112 * s, margin = 28 * s;
@@ -349,9 +352,12 @@ void tick(double dt, double& timer) {
     if (g_clock - g_winCheck > 2.0) {
         g_winCheck = g_clock;
         readWindow();
+    }
+    if (g_clock - g_iniCheck > 0.25) {  // the editor moves the card live: look at the file four times a second
+        g_iniCheck = g_clock;
         if (refreshSettings()) {  // edited the INI: show where the card sits now
             g_volPct = -1;
-            if (g_clock > 5) g_previewUntil = g_clock + 8.0;
+            if (g_clock > 5) g_previewUntil = g_clock + 4.0;
         }
     }
     readButtons();
