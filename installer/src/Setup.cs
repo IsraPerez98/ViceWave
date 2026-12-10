@@ -15,15 +15,15 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyProduct("Spotify Radio Installer")]
-[assembly: AssemblyTitle("Spotify Radio Installer")]
-[assembly: AssemblyVersion("1.1.3.0")]
-[assembly: AssemblyInformationalVersion("1.1.3-experimental")]
+[assembly: AssemblyProduct("Larp Radio Installer")]
+[assembly: AssemblyTitle("Larp Radio Installer")]
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyInformationalVersion("1.0")]
 
 sealed class Engine : IDisposable
 {
     static readonly string[] Payload = {
-        "node.exe", "NODE-LICENSE.txt", "engine/Install.mjs", "engine/LICENSE", "engine/README.txt",
+        "node.exe", "NODE-LICENSE.txt", "engine/Install.mjs", "engine/LICENSE", "engine/README.txt", "engine/CREDITS.txt",
         "engine/audio-check.exe", "engine/audio-setup.mjs",
         "engine/assets/SpotifyRadio.rgb", "engine/mods/SpotifyRadio.ini",
         "engine/mods/SpotifyRadioMetadata.exe", "engine/mods/SpotifySpatialAudio.exe",
@@ -34,7 +34,7 @@ sealed class Engine : IDisposable
     void Extract()
     {
         if (directory != null) return;
-        directory = Path.Combine(Path.GetTempPath(), "SpotifyRadioSetup-" + Guid.NewGuid().ToString("N"));
+        directory = Path.Combine(Path.GetTempPath(), "LarpRadioSetup-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         try {
             using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("SpotifyRadio.Payload"))
@@ -95,7 +95,7 @@ sealed class Engine : IDisposable
         using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("SpotifyRadio.Payload"))
         using (var zip = new ZipArchive(stream, ZipArchiveMode.Read)) {
             var text = new StringBuilder();
-            foreach (string name in new[]{"engine/LICENSE", "NODE-LICENSE.txt"}) {
+            foreach (string name in new[]{"engine/CREDITS.txt", "engine/LICENSE", "NODE-LICENSE.txt"}) {
                 var entry = zip.GetEntry(name) ?? zip.GetEntry(name.Replace('/', '\\'));
                 using (var reader = new StreamReader(entry.Open(), Encoding.UTF8))
                     text.AppendLine(name).AppendLine().AppendLine(reader.ReadToEnd()).AppendLine();
@@ -158,7 +158,7 @@ sealed class Setup : Form
 
     public Setup()
     {
-        Text = "Spotify Radio Setup";
+        Text = "Larp Radio Setup";
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(840, 720);
@@ -248,7 +248,7 @@ sealed class Setup : Form
         var header = Table(2);
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 132));
-        var title = Caption(new Label(), "Spotify Radio", 30, Foreground);
+        var title = Caption(new Label(), "Larp Radio", 30, Foreground);
         title.Font = new Font("Segoe UI Semibold", 30);
         header.Controls.Add(title, 0, 0);
         language.DropDownStyle = ComboBoxStyle.DropDownList;
@@ -344,7 +344,7 @@ sealed class Setup : Form
 
     void Translate()
     {
-        subtitle.Text = T("Installer  ·  v1.1.3 experimental", "Instalador  ·  v1.1.3 experimental");
+        subtitle.Text = T("Installer  ·  v1.0  ·  based on Spotify Radio by Alex Guale Muñoz", "Instalador  ·  v1.0  ·  basado en Spotify Radio de Alex Guale Muñoz");
         rootLabel.Text = T("LARP installation", "Instalación de LARP");
         root.AccessibleName = rootLabel.Text;
         gameLabel.Text = T("Game folder  ·  optional if LARP already knows it", "Carpeta del juego  ·  opcional si LARP ya la conoce");
@@ -395,8 +395,8 @@ sealed class Setup : Form
         var folder = Same(layout.mods, Path.Combine(layout.root, "bin", "mods")) ? Path.Combine("bin", "mods") : "mods";
         state.Text = folder + "   ·   " +
             (layout.viceHook ? T("ViceHook found", "ViceHook detectado") : T("ViceHook missing", "Falta ViceHook")) +
-            "   ·   " + (layout.installed ? T("Spotify Radio installed", "Spotify Radio instalado")
-                                         : T("Spotify Radio absent", "Spotify Radio sin instalar"));
+            "   ·   " + (layout.installed ? T("Larp Radio installed", "Larp Radio instalado")
+                                         : T("Larp Radio not installed", "Larp Radio sin instalar"));
     }
 
     static bool Same(string left, string right) { return String.Equals(left, right, StringComparison.OrdinalIgnoreCase); }
@@ -581,7 +581,7 @@ sealed class Setup : Form
     {
         if (busy || layout == null) return;
         if (action == "uninstall" && MessageBox.Show(this,
-            T("Remove Spotify Radio and restore the original game resources?", "¿Desinstalar Spotify Radio y restaurar los recursos originales?"),
+            T("Remove Larp Radio and restore the original game resources?", "¿Desinstalar Larp Radio y restaurar los recursos originales?"),
             uninstall.Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
         if (action == "audio" && MessageBox.Show(this,
             T("Confirm only if Spotify is playing on a separate output that you cannot physically hear.",
@@ -651,7 +651,7 @@ sealed class Setup : Form
             case 24: return T("Assign only Spotify to an alternate output in the mixer, then scan again.", "Asigna solo Spotify a una salida alternativa en el mezclador y vuelve a detectar.");
             case 25: return T("Verify the alternate output is physically silent, then choose Confirm and test.", "Comprueba que la salida alternativa no se oiga físicamente y pulsa Confirmar y probar.");
             case 26: return T("Keep Spotify on one silent alternate output and confirm it again.", "Deja Spotify en una sola salida alternativa silenciosa y vuelve a confirmarla.");
-            case 28: return T("Connect a separate silent output before setting up Spotify Radio.", "Conecta una salida alternativa silenciosa antes de configurar Spotify Radio.");
+            case 28: return T("Connect a separate silent output before setting up Larp Radio.", "Conecta una salida alternativa silenciosa antes de configurar Larp Radio.");
             case 30: return T("Spotify capture failed. Check playback, Windows audio support and export diagnostics if it persists.", "Falló la captura de Spotify. Comprueba la reproducción y el audio de Windows. Si persiste, exporta un diagnóstico.");
             case 31: return T("The playback device failed. Select your usual Windows output and retry.", "Falló la salida de reproducción. Selecciona tu salida habitual de Windows y reintenta.");
             case 32: return T("The audio route changed during the test. Rescan and repeat setup.", "La ruta de audio cambió durante la prueba. Vuelve a detectarla y configurar el audio.");

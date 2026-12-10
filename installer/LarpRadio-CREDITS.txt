@@ -1,0 +1,17 @@
+Larp Radio
+==========
+Larp Radio is a modified version of Spotify Radio by Alex Guale Munoz
+https://github.com/alexguale0508/LARP-SpotifyRadio
+
+Original work (station plugin, spatial audio helper, metadata helper,
+installer and setup engine): Copyright Alex Guale Munoz, GPL-3.0-or-later.
+
+Changes in Larp Radio (player card, pad and keyboard controls, volume control,
+any-app audio source list, station icon, rebranded installer): by Pranav,
+released under the same license, GPL-3.0-or-later.
+
+The full license text is in LICENSE. The source code of this build is
+included in the "source" folder of this download.
+
+Spotify is a trademark of Spotify AB. This mod is not affiliated with or
+endorsed by Spotify.
