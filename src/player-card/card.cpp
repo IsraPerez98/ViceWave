@@ -164,7 +164,14 @@ BOOL CALLBACK enumWin(HWND h, LPARAM l) {
 void readWindow() {
     FindWin f{GetCurrentProcessId(), 0, 0, 0};
     EnumWindows(enumWin, reinterpret_cast<LPARAM>(&f));
-    if (f.area > 0 && f.w > 100 && f.h > 100) { g_W = f.w; g_H = f.h; }
+    if (f.area > 0 && f.w > 100 && f.h > 100) {
+        if (f.w != g_W || f.h != g_H) {
+            char m[96];
+            snprintf(m, sizeof m, "[SpotifyRadio] Card uses a %.0f x %.0f window.", f.w, f.h);
+            logLine(m);
+        }
+        g_W = f.w; g_H = f.h;
+    }
 }
 
 // ---- drawing in pixels -----------------------------------------------------------------------------------------------
@@ -266,6 +273,15 @@ void drawCard() {
     } else {
         x += g_W * g_set.moveRight / 100.0f;
         y += g_H * g_set.moveDown / 100.0f;
+    }
+    {
+        static float lx = -1, ly = -1;
+        if (x != lx || y != ly) {
+            lx = x; ly = y;
+            char m[128];
+            snprintf(m, sizeof m, "[SpotifyRadio] Card at %.0f, %.0f px (%.0f x %.0f) in %.0f x %.0f.", x, y, W, H, g_W, g_H);
+            logLine(m);
+        }
     }
     auto X = [&](float px) { return x + px * s; };
     auto Y = [&](float px) { return y + px * s; };
