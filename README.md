@@ -1,5 +1,8 @@
 <p align="center">
-  <img src=".github/assets/vicewave-hero.svg" width="100%" alt="ViceWave">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/vicewave-hero-dark.svg">
+    <img src=".github/assets/vicewave-hero-light.svg" width="620" alt="ViceWave">
+  </picture>
 </p>
 
 <p align="center">
