@@ -17,20 +17,20 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyProduct("Larp Radio Installer")]
-[assembly: AssemblyTitle("Larp Radio Installer")]
+[assembly: AssemblyProduct("ViceWave Installer")]
+[assembly: AssemblyTitle("ViceWave Installer")]
 [assembly: AssemblyVersion("1.0.0.0")]
 [assembly: AssemblyInformationalVersion("1.0")]
 
-// Registers Larp Radio as an app for the current user: a copy of this exe in %LOCALAPPDATA%, Start menu and desktop
+// Registers ViceWave as an app for the current user: a copy of this exe in %LOCALAPPDATA%, Start menu and desktop
 // shortcuts, and an entry in Apps & features. No admin rights. Game builds are not touched by it.
 static class AppRegistration
 {
     const string Key = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\LarpRadio";
-    public static string InstallDir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Larp Radio"); } }
-    public static string InstalledExe { get { return Path.Combine(InstallDir, "Larp Radio.exe"); } }
-    static string StartMenu { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Larp Radio"); } }
-    static string DesktopLink { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Larp Radio.lnk"); } }
+    public static string InstallDir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "ViceWave"); } }
+    public static string InstalledExe { get { return Path.Combine(InstallDir, "ViceWave.exe"); } }
+    static string StartMenu { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "ViceWave"); } }
+    static string DesktopLink { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "ViceWave.lnk"); } }
 
     public static bool IsInstalledCopy()
     {
@@ -54,14 +54,18 @@ static class AppRegistration
 
     public static void Register(bool desktop)
     {
+        // The app was called Larp Radio before; take that registration's files out.
+        try { var oldDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Larp Radio"); if (Directory.Exists(oldDir)) Directory.Delete(oldDir, true); } catch { }
+        try { var oldMenu = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Larp Radio"); if (Directory.Exists(oldMenu)) Directory.Delete(oldMenu, true); } catch { }
+        try { var oldLink = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Larp Radio.lnk"); if (File.Exists(oldLink)) File.Delete(oldLink); } catch { }
         Directory.CreateDirectory(InstallDir);
         if (!IsInstalledCopy()) File.Copy(Application.ExecutablePath, InstalledExe, true);
         Directory.CreateDirectory(StartMenu);
-        Link(Path.Combine(StartMenu, "Larp Radio.lnk"), "--editor", "Tune the radio and install it into a build");
-        Link(Path.Combine(StartMenu, "Larp Radio Setup.lnk"), "--setup", "Install or remove Larp Radio in a LARP folder");
+        Link(Path.Combine(StartMenu, "ViceWave.lnk"), "--editor", "Tune the radio and install it into a build");
+        Link(Path.Combine(StartMenu, "ViceWave Setup.lnk"), "--setup", "Install or remove ViceWave in a LARP folder");
         if (desktop) Link(DesktopLink, "--editor", "Tune the radio and install it into a build");
         using (var k = Registry.CurrentUser.CreateSubKey(Key)) {
-            k.SetValue("DisplayName", "Larp Radio");
+            k.SetValue("DisplayName", "ViceWave");
             k.SetValue("DisplayVersion", "1.0");
             k.SetValue("Publisher", "DeccanHYD");
             k.SetValue("DisplayIcon", InstalledExe + ",0");
@@ -429,7 +433,7 @@ sealed class Setup : Form
 
     public Setup()
     {
-        Text = "Larp Radio Setup"; try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+        Text = "ViceWave Setup"; try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
         ClientSize = new Size(900, 740);
@@ -545,7 +549,7 @@ sealed class Setup : Form
             using (var raw = new Bitmap(stream)) logo.Image = new Bitmap(raw);
         } catch { }
         header.Controls.Add(logo, 0, 0);
-        var title = Caption(new Label(), "Larp Radio", 24, Foreground);
+        var title = Caption(new Label(), "ViceWave", 24, Foreground);
         title.Font = new Font(Display, 24, FontStyle.Bold);
         header.Controls.Add(title, 1, 0);
         language.DropDownStyle = ComboBoxStyle.DropDownList;
@@ -655,7 +659,7 @@ sealed class Setup : Form
 
     void Translate()
     {
-        subtitle.Text = T("Larp Radio 1.0. Based on Spotify Radio by Alex Guale Muñoz.", "Larp Radio 1.0. Basado en Spotify Radio de Alex Guale Muñoz.");
+        subtitle.Text = T("ViceWave 1.0. Based on Spotify Radio by Alex Guale Muñoz.", "ViceWave 1.0. Basado en Spotify Radio de Alex Guale Muñoz.");
         rootLabel.Text = T("LARP folder", "Carpeta de LARP");
         root.AccessibleName = rootLabel.Text;
         gameLabel.Text = T("Game folder (optional, LARP usually knows it)", "Carpeta del juego (opcional, LARP suele conocerla)");
@@ -707,8 +711,8 @@ sealed class Setup : Form
         var folder = Same(layout.mods, Path.Combine(layout.root, "bin", "mods")) ? Path.Combine("bin", "mods") : "mods";
         state.Text = "\u25CF  " +
             (layout.viceHook ? T("ViceHook found", "ViceHook detectado") : T("ViceHook missing", "Falta ViceHook")) + ", " +
-            (layout.installed ? T("Larp Radio installed", "Larp Radio instalado")
-                              : T("Larp Radio not installed", "Larp Radio sin instalar")) + "  (" + folder + ")";
+            (layout.installed ? T("ViceWave installed", "ViceWave instalado")
+                              : T("ViceWave not installed", "ViceWave sin instalar")) + "  (" + folder + ")";
     }
 
     static bool Same(string left, string right) { return String.Equals(left, right, StringComparison.OrdinalIgnoreCase); }
@@ -897,7 +901,7 @@ sealed class Setup : Form
     {
         if (busy || layout == null) return;
         if (action == "uninstall" && MessageBox.Show(this,
-            T("Remove Larp Radio and restore the original game resources?", "¿Desinstalar Larp Radio y restaurar los recursos originales?"),
+            T("Remove ViceWave and restore the original game resources?", "¿Desinstalar ViceWave y restaurar los recursos originales?"),
             uninstall.Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
         if (action == "audio" && MessageBox.Show(this,
             T("Confirm only if Spotify is playing on a separate output that you cannot physically hear.",
@@ -967,7 +971,7 @@ sealed class Setup : Form
             case 24: return T("Assign only Spotify to an alternate output in the mixer, then scan again.", "Asigna solo Spotify a una salida alternativa en el mezclador y vuelve a detectar.");
             case 25: return T("Verify the alternate output is physically silent, then choose Confirm and test.", "Comprueba que la salida alternativa no se oiga físicamente y pulsa Confirmar y probar.");
             case 26: return T("Keep Spotify on one silent alternate output and confirm it again.", "Deja Spotify en una sola salida alternativa silenciosa y vuelve a confirmarla.");
-            case 28: return T("Connect a separate silent output before setting up Larp Radio.", "Conecta una salida alternativa silenciosa antes de configurar Larp Radio.");
+            case 28: return T("Connect a separate silent output before setting up ViceWave.", "Conecta una salida alternativa silenciosa antes de configurar ViceWave.");
             case 30: return T("Spotify capture failed. Check playback, Windows audio support and export diagnostics if it persists.", "Falló la captura de Spotify. Comprueba la reproducción y el audio de Windows. Si persiste, exporta un diagnóstico.");
             case 31: return T("The playback device failed. Select your usual Windows output and retry.", "Falló la salida de reproducción. Selecciona tu salida habitual de Windows y reintenta.");
             case 32: return T("The audio route changed during the test. Rescan and repeat setup.", "La ruta de audio cambió durante la prueba. Vuelve a detectarla y configurar el audio.");
@@ -1098,8 +1102,8 @@ sealed class Setup : Form
             try { AppRegistration.Register(!args.Contains("--no-desktop")); return 0; } catch (Exception error) { Console.Error.WriteLine(error); return 1; }
         }
         if (args.Length >= 1 && args[0] == "--unregister") {
-            if (!args.Contains("--quiet") && MessageBox.Show("Remove the Larp Radio app, its shortcuts and its Apps & features entry?\n\nBuilds that Larp Radio is installed into keep working. Remove it from them first if you want it gone from the game.",
-                "Larp Radio", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return 0;
+            if (!args.Contains("--quiet") && MessageBox.Show("Remove the ViceWave app, its shortcuts and its Apps & features entry?\n\nBuilds that ViceWave is installed into keep working. Remove it from them first if you want it gone from the game.",
+                "ViceWave", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return 0;
             AppRegistration.Unregister();
             return 0;
         }
@@ -1107,8 +1111,8 @@ sealed class Setup : Form
         if (args.Length == 0 && AppRegistration.IsInstalledCopy()) args = new[] { "--editor" };
         // First run from anywhere else: offer to install the app.
         if (args.Length == 0 && !AppRegistration.IsRegistered()) {
-            var answer = MessageBox.Show("Install Larp Radio as an app?\n\nThis adds Start menu and desktop shortcuts and an entry in Apps & features, and opens the editor. It needs no admin rights.\n\nChoose No to only run the setup window.",
-                "Larp Radio", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+            var answer = MessageBox.Show("Install ViceWave as an app?\n\nThis adds Start menu and desktop shortcuts and an entry in Apps & features, and opens the editor. It needs no admin rights.\n\nChoose No to only run the setup window.",
+                "ViceWave", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
             if (answer == DialogResult.Cancel) return 0;
             if (answer == DialogResult.Yes) {
                 try {
@@ -1116,7 +1120,7 @@ sealed class Setup : Form
                     Process.Start(new ProcessStartInfo(AppRegistration.InstalledExe, "--editor") { UseShellExecute = false });
                     return 0;
                 } catch (Exception error) {
-                    MessageBox.Show("Could not install the app: " + error.Message, "Larp Radio", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show("Could not install the app: " + error.Message, "ViceWave", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }
         }
@@ -1126,7 +1130,7 @@ sealed class Setup : Form
                 if (!single) return 0;
                 using (var engine = new Engine()) {
                     try { return engine.RunEditor(); } catch (Exception error) {
-                        MessageBox.Show(error.Message, "Larp Radio", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        MessageBox.Show(error.Message, "ViceWave", MessageBoxButtons.OK, MessageBoxIcon.Error);
                         return 1;
                     }
                 }

@@ -1,12 +1,12 @@
-Larp Radio
+ViceWave
 ==========
-Larp Radio is a modified version of Spotify Radio by Alex Guale Munoz
+ViceWave is a modified version of Spotify Radio by Alex Guale Munoz
 https://github.com/alexguale0508/LARP-SpotifyRadio
 
 Original work (station plugin, spatial audio helper, metadata helper,
 installer and setup engine): Copyright Alex Guale Munoz, GPL-3.0-or-later.
 
-Changes in Larp Radio (player card, pad and keyboard controls, volume control,
+Changes in ViceWave (player card, pad and keyboard controls, volume control,
 any-app audio source list, station icon, rebranded installer): by Pranav,
 released under the same license, GPL-3.0-or-later.
 

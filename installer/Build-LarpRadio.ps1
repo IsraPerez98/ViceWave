@@ -2,7 +2,7 @@ param(
     [string]$Node = (Get-Command node.exe).Source,
     [string]$Version = '1.0'
 )
-# Builds LarpRadio-Setup.exe and the shareable zip from this fork.
+# Builds ViceWave-Setup.exe and the shareable zip from this fork.
 # Run build.cmd at the repository root first so build\mods is current.
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot/..").Path
@@ -82,7 +82,7 @@ Replace-Exact "        prepareName(targets[0].gameFile," "        console.log('@
 Replace-Exact "    const staging = fs.mkdtempSync(" "    console.log('@stage:files');`n    const staging = fs.mkdtempSync("
 Replace-Exact "        const held = fs.mkdtempSync(" "        console.log('@stage:restore');`n        const held = fs.mkdtempSync("
 Replace-Exact '/^(?:larp(?!gpufixer$)\S*|' '/^(?:larp(?!gpufixer$|radio)\S*|'
-Replace-Exact "'Installed. Launch Spotify desktop and LARP to test the mod.'" "'Installed Larp Radio. Set up audio, then launch LARP.'"
+Replace-Exact "'Installed. Launch Spotify desktop and LARP to test the mod.'" "'Installed ViceWave. Set up audio, then launch LARP.'"
 [IO.File]::WriteAllText($file,$text)
 
 $zip = Join-Path $work 'payload.zip'
@@ -90,7 +90,7 @@ Compress-Archive -Path "$payload/*" -DestinationPath $zip
 $zip = (Resolve-Path $zip).Path
 $dist = Join-Path $PSScriptRoot 'dist'
 $null = New-Item -ItemType Directory -Path $dist -Force
-$exe = Join-Path $dist 'LarpRadio-Setup.exe'
+$exe = Join-Path $dist 'ViceWave-Setup.exe'
 $csc = "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
 $src = (Resolve-Path "$PSScriptRoot/src/Setup.cs").Path
 $manifest = (Resolve-Path "$PSScriptRoot/src/Setup.manifest").Path
@@ -103,11 +103,11 @@ $test = Start-Process -FilePath $exe -ArgumentList '--self-test' -WindowStyle Hi
 if ($test.ExitCode -ne 0) { throw "Setup self-test failed: $($test.ExitCode)" }
 
 # Shareable zip: setup, readme, credits, license, source.
-$release = Join-Path $dist "LarpRadio-$Version"
+$release = Join-Path $dist "ViceWave-$Version"
 if (Test-Path $release) { Remove-Item $release -Recurse -Force }
 $null = New-Item -ItemType Directory -Path "$release/source" -Force
 Copy-Item $exe $release
-Set-Content -Path "$release/Larp Radio Editor.cmd" -Value '@start "" "%~dp0LarpRadio-Setup.exe" --editor' -Encoding ascii
+Set-Content -Path "$release/ViceWave Editor.cmd" -Value '@start "" "%~dp0ViceWave-Setup.exe" --editor' -Encoding ascii
 Copy-Item "$PSScriptRoot/LarpRadio-README.txt" "$release/README.txt"
 Copy-Item "$PSScriptRoot/LarpRadio-CREDITS.txt" "$release/CREDITS.txt"
 Copy-Item "$root/LICENSE" "$release/LICENSE.txt"
@@ -116,7 +116,7 @@ Copy-Item "$root/build.cmd","$root/package/Install.mjs" "$release/source"
 $null = New-Item -ItemType Directory -Path "$release/source/installer/src" -Force
 Copy-Item "$PSScriptRoot/src/*" "$release/source/installer/src"
 Copy-Item "$PSScriptRoot/Build-LarpRadio.ps1","$PSScriptRoot/LarpRadio.ico","$PSScriptRoot/LarpRadio-logo.png","$PSScriptRoot/LarpRadio-README.txt","$PSScriptRoot/LarpRadio-CREDITS.txt" "$release/source/installer"
-$out = Join-Path $dist "LarpRadio-$Version.zip"
+$out = Join-Path $dist "ViceWave-$Version.zip"
 if (Test-Path $out) { Remove-Item $out -Force }
 Compress-Archive -Path "$release/*" -DestinationPath $out
 Remove-Item $work -Recurse -Force

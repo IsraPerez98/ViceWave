@@ -1,5 +1,5 @@
-// Larp Radio editor: a small local web server and the page it serves. It lists the LARP builds on this PC, installs
-// Larp Radio into them, and edits the settings files live (the plugins read them again within a second).
+// ViceWave editor: a small local web server and the page it serves. It lists the LARP builds on this PC, installs
+// ViceWave into them, and edits the settings files live (the plugins read them again within a second).
 // Only this PC can reach it (127.0.0.1) and every request must carry the token printed in the page address.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -130,7 +130,7 @@ const routes = {
     async 'POST /api/ini'({root, section, key, value, values}) {
         const build = await knownBuild(root);
         const file = radioIni(build);
-        assert(exists(file), 'Larp Radio is not installed in this build.');
+        assert(exists(file), 'ViceWave is not installed in this build.');
         const list = Array.isArray(values) ? values : [{section, key, value}];
         let text = fs.readFileSync(file, 'utf8'), next = text;
         for (const item of list) {
@@ -228,7 +228,7 @@ const server = http.createServer(async (request, response) => {
         const url = new URL(request.url, 'http://127.0.0.1');
         if (request.headers.host !== '127.0.0.1:' + server.address().port) { response.writeHead(403).end(); return; }
         if (url.pathname === '/' || url.pathname === '/index.html') {
-            if (url.searchParams.get('t') !== token) { response.writeHead(403).end('Open the editor from Larp Radio.'); return; }
+            if (url.searchParams.get('t') !== token) { response.writeHead(403).end('Open the editor from ViceWave.'); return; }
             const page = fs.readFileSync(path.join(here, 'ui', 'index.html'), 'utf8').replace('__TOKEN__', token);
             response.writeHead(200, {'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store'}).end(page);
             return;

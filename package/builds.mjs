@@ -1,10 +1,10 @@
-// Builds.mjs: finds the LARP-style builds on this PC, and installs Larp Radio into the ones that load VISE plugins.
+// Builds.mjs: finds the LARP-style builds on this PC, and installs ViceWave into the ones that load VISE plugins.
 //
 // A build is a folder with a runner (larp.exe, vodka.exe) and a loader that gives mods a way in:
 //   ViceHook   mods\ViceHook.dll, mods in mods\ (LARP, LARP Pre-release; Kerosene sits on top of it)
 //   VISE       bin\vise\vise_core.dll, .asi plugins in bin\vise\plugins (larp frontier ships VISE)
 //   none       nothing loads mods
-// The game files Larp Radio changes (data.rpf, ttdb_ui.ttpf) belong to the game folder, not to a build. Several
+// The game files ViceWave changes (data.rpf, ttdb_ui.ttpf) belong to the game folder, not to a build. Several
 // builds usually share one game folder, so the patch is kept once there (SpotifyRadio-game.json lists the builds that
 // use it) and is taken out again only when the last of them lets go.
 import fs from 'node:fs';
@@ -197,12 +197,12 @@ export async function acquireGamePatch(game, owner, packageRoot, requireStopped)
             fs.writeFileSync(journalFile, JSON.stringify(journal, null, 2), {flag: 'wx'});
             return 'adopted';
         }
-        throw new Error('The game files are not the unmodified 1.0.2.1 ones, and no Larp Radio install here accounts for the change.');
+        throw new Error('The game files are not the unmodified 1.0.2.1 ones, and no ViceWave install here accounts for the change.');
     }
     for (const [name] of resources) {
         const file = path.join(game, name);
         assert(!exists(file + '.spotify-radio-original') && !exists(file + '.spotify-radio-stage'),
-            'A previous Larp Radio game-file change was left unfinished: ' + name);
+            'A previous ViceWave game-file change was left unfinished: ' + name);
     }
     const targets = resources.map(([name, original]) => ({gameFile: path.join(game, name), name, original}));
     const moved = [];
@@ -273,14 +273,14 @@ function modList(value) {
     return value.split(',').map(item => item.trim()).filter(Boolean);
 }
 
-// Larp Radio and kunaiss's Custom Radio both take over a radio station: only one of them may be on.
+// ViceWave and kunaiss's Custom Radio both take over a radio station: only one of them may be on.
 const rivals = ['gta6-custom-radio'];
 
 export async function installVise(build, packageRoot, requireStopped, game) {
     assert(build.loader === 'vise', 'This build does not load VISE plugins.');
     assert(build.kind === 'frontier', 'Only larp frontier installs are supported for VISE for now.');
     const asi = path.join(packageRoot, 'mods', viseAsi);
-    assert(exists(asi), 'This package has no VISE build of Larp Radio.');
+    assert(exists(asi), 'This package has no VISE build of ViceWave.');
     const gameDir = game || build.game;
     assert(gameDir, 'Set the game folder first (game-dir.txt in the build folder).');
     requireStopped();
@@ -289,9 +289,9 @@ export async function installVise(build, packageRoot, requireStopped, game) {
     const mod = path.join(bin, 'vise-mods', 'user', viseModId);
     fs.mkdirSync(path.join(mod, 'plugins'), {recursive: true});
     fs.writeFileSync(path.join(mod, 'mod.ini'), [
-        'name = Larp Radio',
+        'name = ViceWave',
         'version = 1.1',
-        'author = Pranav (Larp Radio), based on Spotify Radio by Alex Guale Munoz',
+        'author = Pranav (ViceWave), based on Spotify Radio by Alex Guale Munoz',
         'about = A Spotify Radio station in the radio wheel (the Spotify app, or a folder of your own music) with a player card, mixed in 3D from the car and nearby radios. Settings: bin\\vise\\plugins\\SpotifyRadio.ini. Replaces Custom Radio while it is on. Game build 1.0.2.1.',
         ''].join('\r\n'));
     fs.copyFileSync(asi, path.join(mod, 'plugins', viseAsi));

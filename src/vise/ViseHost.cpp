@@ -12,7 +12,7 @@
 //                 exactly over the game's client area (only the part that changes is drawn).
 //   pad           XInput. VISE cannot hide the d-pad from the game, so blockGameInput does nothing.
 //
-// GPL-3.0-or-later, like the rest of Larp Radio. vise.h is MIT (see src/vise-sdk/LICENSE).
+// GPL-3.0-or-later, like the rest of ViceWave. vise.h is MIT (see src/vise-sdk/LICENSE).
 #define NOMINMAX
 #include <windows.h>
 #include <algorithm>
@@ -105,7 +105,7 @@ uint8_t* findGameBase() {
             mbi.RegionSize >= kBuildImageSize / 64 && headerMatches(base)) {
             g_gameBase = const_cast<uint8_t*>(base);
             char line[96];
-            std::snprintf(line, sizeof line, "Larp Radio: game image found at %p.", static_cast<const void*>(base));
+            std::snprintf(line, sizeof line, "ViceWave: game image found at %p.", static_cast<const void*>(base));
             hostLog(VISE_LOG_INFO, line);
             return g_gameBase;
         }
@@ -188,7 +188,7 @@ void overlayMain() {
     wc.lpszClassName = L"LarpRadioOverlay";
     RegisterClassW(&wc);
     HWND overlay = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
-                                   L"LarpRadioOverlay", L"Larp Radio", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, wc.hInstance, nullptr);
+                                   L"LarpRadioOverlay", L"ViceWave", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, wc.hInstance, nullptr);
     bool visible = false;
     {
     Gdiplus::Bitmap scratch(1, 1, PixelFormat32bppPARGB);
@@ -462,14 +462,14 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
     info->size = sizeof *info;
     info->abi_major = VISE_ABI_MAJOR;
     info->abi_minor = VISE_ABI_MINOR;
-    info->name = vise_str_view_t{"Larp Radio", 10};
+    info->name = vise_str_view_t{"ViceWave", 8};
     info->version = vise_str_view_t{"1.1", 3};
     info->author = vise_str_view_t{"Pranav (based on Spotify Radio by Alex Guale Munoz)", 52};
     g_frameEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     g_quit = false;
     g_overlayThread = std::thread(overlayMain);
     const vise_status_t status = host->register_tick(host->ctx, onTick, nullptr, &g_tickHandle);
-    hostLog(VISE_LOG_INFO, status == VISE_OK ? "Larp Radio (VISE) loaded." : "Larp Radio: could not register a tick.");
+    hostLog(VISE_LOG_INFO, status == VISE_OK ? "ViceWave (VISE) loaded." : "ViceWave: could not register a tick.");
     return status;
 }
 

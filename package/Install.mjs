@@ -157,7 +157,7 @@ async function main() {
         const result = action === 'install-vise' ? await installVise(build, packageRoot, requireStopped, gameArg)
             : await uninstallVise(build, requireStopped);
         console.log(JSON.stringify(result));
-        console.log(action === 'install-vise' ? 'Installed Larp Radio for VISE. Start the game from its launcher.' : 'Removed Larp Radio from this build.');
+        console.log(action === 'install-vise' ? 'Installed ViceWave for VISE. Start the game from its launcher.' : 'Removed ViceWave from this build.');
         return;
     }
     assert(['install', 'update', 'audio', 'uninstall'].includes(action),
@@ -236,7 +236,7 @@ async function main() {
         }
         for (const name of fs.readdirSync(held)) fs.unlinkSync(path.join(held, name));
         fs.rmdirSync(held);
-        console.log(others.length ? 'Uninstalled. The game files stay changed because another build still uses Larp Radio.' : 'Uninstalled. Both original game resources were restored and verified.');
+        console.log(others.length ? 'Uninstalled. The game files stay changed because another build still uses ViceWave.' : 'Uninstalled. Both original game resources were restored and verified.');
         return;
     }
 

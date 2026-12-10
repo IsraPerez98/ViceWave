@@ -1,4 +1,4 @@
-Larp Radio 1.0
+ViceWave 1.0
 ==============
 
 Adds a "Spotify Radio" station to the car radio in LARP. Whatever you play in
@@ -8,9 +8,9 @@ running and it keeps playing from the car, panned to where it is and fading
 as you walk away. A player card shows the
 cover, song, artist and progress whenever something changes.
 
-Larp Radio is a fork of Spotify Radio by Alex Guale Munoz
+ViceWave is a fork of Spotify Radio by Alex Guale Munoz
 (https://github.com/alexguale0508/LARP-SpotifyRadio). The station, the audio
-engine and the installer are his work. Larp Radio adds the player card, pad and
+engine and the installer are his work. ViceWave adds the player card, pad and
 keyboard controls, volume control, any-app audio and the new station icon.
 Licensed under GPL-3.0-or-later, same as the original. See LICENSE.
 
@@ -22,14 +22,14 @@ What you need
 - Spotifast (lighter, needs Spotify Premium) or the Spotify desktop app
   (works with Free, heavier on low-end PCs)
 - A second audio output that you are not listening to, for example the HDMI
-  audio of your monitor, or a virtual cable. Larp Radio captures the music from
+  audio of your monitor, or a virtual cable. ViceWave captures the music from
   there and plays it inside the car instead.
 
 
 Install
 -------
 1. Close LARP.
-2. Run LarpRadio-Setup.exe. It finds LARP on its own; if not, press Browse
+2. Run ViceWave-Setup.exe. It finds LARP on its own; if not, press Browse
    and pick the LARP folder.
 3. Press Install. Your two original game files are backed up and checked
    before anything changes.
@@ -107,5 +107,5 @@ Problems
 Credits
 -------
 Spotify Radio station, audio engine and installer: Alex Guale Munoz (GPL-3.0)
-Player card, controls, any-app audio, Larp Radio packaging: Pranav
+Player card, controls, any-app audio, ViceWave packaging: Pranav
 Spotify is a trademark of Spotify AB. This mod is not affiliated with Spotify.
