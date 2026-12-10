@@ -29,6 +29,7 @@ LR_IMPORT void showNotification(const char*);
 #include "DesktopBridge.h"
 #include "../spatial-radio/VehiclePosition.h"
 #include "../spatial-radio/SpatialSettings.h"
+#include "GameSoundProbe.h"
 namespace {
 constexpr uint32_t xboxBuild = 1794606036;
 constexpr uint32_t spotifyKey = 0x8aa15692; // WKTT
@@ -385,6 +386,15 @@ void trial() {
     const bool canReadEngineAudio = matches(base + 0x260419, engineBitSignature);
     if (!canCheckVehiclePower) logLine("[RadioSpatial] Vehicle radio power predicate unavailable.");
     const float radioRange = spotify_radio::SpatialSettings::load(radioModule).range;
+    bool gameSoundProbe = false;
+    {
+        wchar_t ini[MAX_PATH]{};
+        const DWORD n = GetModuleFileNameW(radioModule, ini, MAX_PATH);
+        std::wstring dir(ini, n);
+        const auto slash = dir.find_last_of(L"\\/");
+        if (slash != std::wstring::npos && GetPrivateProfileIntW(L"Experimental", L"GameSound", 0, (dir.substr(0, slash + 1) + L"SpotifyRadio.ini").c_str()) == 1)
+            gameSoundProbe = game_sound_probe::install(reinterpret_cast<uint8_t*>(base), logLine);
+    }
     constexpr uint64_t dialogueNative = 0x0FE6A1905D353621ull;
     constexpr uint64_t cinematicNative = 0xCE552407408387F8ull;
     const bool canReadDialogue = nativeExists(dialogueNative) != FALSE;
@@ -497,6 +507,10 @@ void trial() {
             logLine("[RadioTrial] Left spotify_radio.");
         }
         wasSelected = selected;
+        if (gameSoundProbe) {
+            static ULONGLONG nextReport = 0;
+            if (GetTickCount64() >= nextReport) { nextReport = GetTickCount64() + 10000; game_sound_probe::report(); }
+        }
         scriptWait(50);
     }
 }
