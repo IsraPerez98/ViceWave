@@ -67,9 +67,10 @@ h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
 .btn.dng { background: rgb(248 113 113 / .15); color: var(--bad); box-shadow: none; } .btn.dng:hover { background: rgb(248 113 113 / .25); }
 .btn.sm { height: 32px; padding: 0 12px; font-size: 13px; }
 .btn:disabled { opacity: .4; pointer-events: none; }
-input[type=text], select, textarea { width: 100%; background: rgb(255 255 255 / .04); border: 0; border-radius: 8px; padding: 8px 12px; font-size: 14px; box-shadow: inset 0 0 0 1px var(--line); outline: none; transition: box-shadow .15s; }
-input[type=text]:focus, select:focus, textarea:focus { box-shadow: inset 0 0 0 2px var(--line2); }
-input[type=text].num { font-size: 12.5px; }
+input[type=text], input[type=number], select, textarea { width: 100%; background: rgb(255 255 255 / .04); border: 0; border-radius: 8px; padding: 8px 12px; font-size: 14px; box-shadow: inset 0 0 0 1px var(--line); outline: none; transition: box-shadow .15s; }
+input[type=text]:focus, input[type=number]:focus, select:focus, textarea:focus { box-shadow: inset 0 0 0 2px var(--line2); }
+input[type=text].num, input[type=number].num { font-size: 12.5px; }
+input[type=number] { color-scheme: dark; }
 select option { background: var(--surface2); }
 textarea { min-height: 120px; font: 12.5px/1.6 var(--mono); resize: vertical; }
 input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 18px; background: none; cursor: pointer; }
@@ -273,27 +274,42 @@ function radioPanel(b) {
   };
   new ResizeObserver(place).observe(stage);
   let drag = null;
-  card.onpointerdown = e => { card.setPointerCapture(e.pointerId); drag = { dx: e.clientX - card.offsetLeft, dy: e.clientY - card.offsetTop }; };
+  card.onpointerdown = e => { card.setPointerCapture(e.pointerId); const r = stage.getBoundingClientRect(); drag = { dx: e.clientX - r.left - card.offsetLeft, dy: e.clientY - r.top - card.offsetTop }; };
   card.onpointermove = e => {
     if (!drag) return;
     const W = stage.clientWidth, H = stage.clientHeight, [bx, by] = card._base;
-    const mr = Math.max(-50, Math.min(50, Math.round((e.clientX - drag.dx - bx) / W * 100))), md = Math.max(-50, Math.min(50, Math.round((e.clientY - drag.dy - by) / H * 100)));
-    ini.Card.MoveRight = String(mr); ini.Card.MoveDown = String(md); place(); save(root, "Card", "MoveRight", mr); save(root, "Card", "MoveDown", md);
+    const r = stage.getBoundingClientRect();
+    const mr = Math.max(-50, Math.min(50, Math.round((e.clientX - r.left - drag.dx - bx) / W * 100))), md = Math.max(-50, Math.min(50, Math.round((e.clientY - r.top - drag.dy - by) / H * 100)));
+    ini.Card.MoveRight = String(mr); ini.Card.MoveDown = String(md); place(); syncXY(); save(root, "Card", "MoveRight", mr); save(root, "Card", "MoveDown", md);
   };
   card.onpointerup = () => { drag = null; }; card.tabIndex = 0;
   card.onkeydown = e => { const d = { ArrowLeft: ["MoveRight", -1], ArrowRight: ["MoveRight", 1], ArrowUp: ["MoveDown", -1], ArrowDown: ["MoveDown", 1] }[e.key]; if (!d) return; e.preventDefault();
-    const v = Math.max(-50, Math.min(50, Number(iv("Card", d[0], 0)) + d[1])); ini.Card[d[0]] = String(v); place(); save(root, "Card", d[0], v); };
+    const v = Math.max(-50, Math.min(50, Number(iv("Card", d[0], 0)) + d[1])); ini.Card[d[0]] = String(v); place(); syncXY(); save(root, "Card", d[0], v); };
   const c1 = el("div", { className: "card-s" }, el("div", { className: "t1", textContent: "Player card" }), el("p", { className: "t2", textContent: "Shows the song while you drive. It appears for a few seconds after each change, so you can see where it sits." }),
     el("div", { style: "margin-top:14px" }, stage), el("div", { className: "hint", textContent: "This is a 16:9 screen. The card in the game lands in the same place at any resolution." }));
   const grid = el("div", { className: "corners" });
   for (const [p, label] of [[1, "Top left"], [2, "Top centre"], [0, "Top right"], [4, "Bottom left"], [5, "Bottom centre"], [3, "Bottom right"]]) {
     const btn = tip(el("button"), label); btn.setAttribute("aria-label", label); btn.setAttribute("aria-pressed", String(Number(iv("Card", "Position", 0)) === p));
-    btn.onclick = () => { ini.Card.Position = String(p); ini.Card.MoveRight = "0"; ini.Card.MoveDown = "0"; for (const [k, v] of [["Position", p], ["MoveRight", 0], ["MoveDown", 0]]) save(root, "Card", k, v); place(); grid.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === btn))); };
+    btn.onclick = () => { ini.Card.Position = String(p); ini.Card.MoveRight = "0"; ini.Card.MoveDown = "0"; for (const [k, v] of [["Position", p], ["MoveRight", 0], ["MoveDown", 0]]) save(root, "Card", k, v); place(); syncXY(); grid.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === btn))); };
     grid.append(btn);
   }
+  const xyIn = {};
+  const syncXY = () => { for (const k of ["MoveRight", "MoveDown", "Size"]) if (xyIn[k] && document.activeElement !== xyIn[k]) xyIn[k].value = iv("Card", k, k === "Size" ? 100 : 0); };
+  const axis = (key, letter, min, max, def, h) => {
+    const saved = el("span", { className: "saved", textContent: "Saved" });
+    const i = el("input", { type: "number", className: "num", min, max, step: 1, value: iv("Card", key, def) });
+    i.oninput = () => { if (i.value === "" || isNaN(Number(i.value))) return; const v = Math.max(min, Math.min(max, Math.round(Number(i.value)))); ini.Card[key] = String(v); place(); save(root, "Card", key, v, saved); };
+    i.onblur = () => { i.value = iv("Card", key, def); };
+    xyIn[key] = i;
+    return el("div", { className: "fld", style: "margin:0" }, el("div", { className: "lab" }, el("span", {}, letter, help(h), saved)), i);
+  };
+  const xyz = el("div", { style: "display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:6px" },
+    axis("MoveRight", "X", -50, 50, 0, "Across, in percent of the screen from the corner. Minus is left, plus is right."),
+    axis("MoveDown", "Y", -50, 50, 0, "Down, in percent of the screen from the corner. Minus is up, plus is down."),
+    axis("Size", "Size", 50, 200, 100, "Size in percent."));
   const live = (key, label, min, max, def, h) => { const f = range(root, "Card", key, label, min, max, 1, def, v => v + "%", h); f.querySelector("input").addEventListener("input", e => { ini.Card[key] = e.target.value; place(); }); return f; };
-  const c2 = el("div", { className: "card-s" }, el("div", { className: "fld" }, lab("Corner", "Where the card starts. Dragging then moves it from there."), grid),
-    live("Size", "Size", 50, 200, 100, "Scales the whole card."), live("Opacity", "Opacity", 20, 100, 100, "How see-through the card is."),
+  const c2 = el("div", { className: "card-s" }, el("div", { className: "fld" }, lab("Corner", "Where the card starts. X and Y move it from there."), grid), xyz,
+    live("Opacity", "Opacity", 20, 100, 100, "How see-through the card is."),
     choice(root, "Card", "Show", "When it shows", [[0, "Never"], [1, "A few seconds after a change"], [2, "While the station plays"], [3, "Always in a car"], [4, "Always"]], 1, "A change is play, pause, skip, volume or a new song."),
     toggle(root, "Card", "Buttons", "Controller shortcuts", 1, "Hold the right stick in, then d-pad up plays or pauses, right skips, left goes back, down changes volume."),
     toggle(root, "Card", "Keys", "Keyboard shortcuts", 1, "Ctrl+Alt with Space, the arrows. Only in a car."));
